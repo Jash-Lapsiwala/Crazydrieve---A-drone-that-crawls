@@ -26,7 +26,7 @@ def main(argv=None):
     try:
         import usb.core
         radio=usb.core.find(idVendor=0x1915,idProduct=0x7777)
-        line(radio is not None,"Crazyradio USB","visible" if radio else "not found","Connect Crazyradio PA and install the WinUSB driver; offline work is unaffected")
+        line(radio is not None,"Crazyradio USB","visible" if radio else "not found","Connect Crazyradio PA and install the libusb-win32 driver; offline work is unaffected")
     except Exception as exc: line(False,"Crazyradio USB",f"check unavailable: {exc}","Install pyusb/libusb-package or skip for offline analysis")
     for name,path in (("output",config.DEFAULT_OUTPUT_DIR),("metadata",config.DEFAULT_METADATA_DIR)):
         try:

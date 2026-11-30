@@ -26,6 +26,8 @@
 
 Offline analysis needs only Python and these packages. It does **not** need a drone, Crazyradio, WSL, MATLAB, or a firmware toolchain. MATLAB/Simulink and firmware tools are only for model work or compiling/flashing firmware.
 
+Interactive HTML reports work without another application. Optional `--png` export uses Kaleido and requires Google Chrome to be installed; download it from <https://www.google.com/chrome/> if PNG export reports that Chrome is unavailable.
+
 ## Flight-day radio setup
 
 The script uses `radio://0/80/2M`. This repository's vendored
@@ -43,6 +45,6 @@ Reconnect the Crazyradio after changing its driver, power the Crazyflie, then ru
 python -m drone_viz.doctor
 ```
 
-The USB check should pass. The original script's scan should report the expected URI before flight. These hardware steps were documented from Bitcraze guidance but could not be tested in this development environment.
+The USB check should pass. The original script's scan should report the expected URI before flight. Crazyradio discovery and a read-only cfclient connection were verified on Windows with `libusb-win32`; no flight or propellers-off live-wrapper test was performed.
 
 Bitcraze cfclient is useful for firmware and connectivity checks. Close it before running the scripted flight: cfclient and the script cannot own the same Crazyradio at the same time.

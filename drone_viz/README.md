@@ -47,6 +47,6 @@ Exact hardware-state keys: `stock_pre_nov9`, `upgraded_no_wheels`, `wheels_v1`, 
 
 ## Safety and limitations
 
-The live UI is read-only: no arm, takeoff, parameter, or motion controls exist. Recorder callbacks perform the original append first, then a non-blocking bounded-queue offer; UI failures are logged and contained. Slow displays drop visualization frames, not flight logging samples. No real Crazyradio or drone was available during development, so hardware connection, radio drop behavior, and warning thresholds require propellers-off validation. Only one process can own the radio.
+The live UI is read-only: no arm, takeoff, parameter, or motion controls exist. Recorder callbacks perform the original append first, then a non-blocking bounded-queue offer; UI failures are logged and contained. Slow displays drop visualization frames, not flight logging samples. Crazyradio discovery and a read-only cfclient telemetry connection were verified, but the live wrapper, callback timing, radio-drop warnings, and thresholds still require propellers-off bench validation. No flight was performed. Only one process can own the radio.
 
-PNG export uses the small pinned Kaleido helper; interactive HTML is fully self-contained. Plotly and pandas are the only substantial additions beyond repository pins, chosen for readable student code and portable offline reports.
+PNG export uses the pinned Kaleido helper and a local Chrome installation; interactive HTML is fully self-contained and does not need Chrome. Plotly and pandas are the only substantial additions beyond repository pins, chosen for readable student code and portable offline reports.

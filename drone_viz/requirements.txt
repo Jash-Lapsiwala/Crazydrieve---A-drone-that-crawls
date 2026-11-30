@@ -15,6 +15,6 @@ openpyxl==3.1.5
 pandas==2.2.3
 # Self-contained interactive reports; Kaleido provides optional PNG export
 plotly==6.1.2
-kaleido==0.2.1
+kaleido==1.2.0
 # Tests
 pytest==8.3.5
