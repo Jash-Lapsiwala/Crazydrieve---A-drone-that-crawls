@@ -1,6 +1,7 @@
 """Non-blocking transport shared by radio, replay, simulation, and UI."""
 from dataclasses import dataclass
 import queue
+import threading
 import time
 from typing import Iterable
 import pandas as pd
@@ -29,6 +30,33 @@ class BoundedStream:
         except queue.Full:
             self.stats.dropped += 1
             return False
+
+
+class LiveSampleAssembler:
+    """Merge asynchronous log blocks without ever waiting on the UI.
+
+    The flight recorder writes one row per Pose sample and carries the newest
+    values from slower blocks forward.  This class mirrors that convention for
+    the live view.  The lock only protects a few dictionary operations between
+    cflib callback threads; queue insertion remains non-blocking.
+    """
+
+    def __init__(self, sink: BoundedStream, clock_group="Pose"):
+        self.sink = sink
+        self.clock_group = clock_group
+        self.latest = {}
+        self._lock = threading.Lock()
+
+    def offer_block(self, group: str, timestamp_ms: float, host_time_s: float,
+                    data: dict) -> bool:
+        with self._lock:
+            self.latest.update(data)
+            if group != self.clock_group:
+                return True
+            row = dict(self.latest)
+        row["timestamp_ms"] = timestamp_ms
+        row["host_time_s"] = host_time_s
+        return self.sink.offer({"kind": "sample", "time_s": host_time_s, "data": row})
 
 
 def table_messages(table: pd.DataFrame) -> Iterable[dict]:

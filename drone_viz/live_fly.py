@@ -2,12 +2,15 @@
 import argparse
 import logging
 from pathlib import Path
+import queue
 import sys
 import threading
+import time
 
 from drone_viz import config
 from drone_viz.io import load_flight
-from drone_viz.live.stream import BoundedStream, replay_messages, simulate_messages
+from drone_viz.live.stream import (BoundedStream, LiveSampleAssembler,
+                                   replay_messages, simulate_messages)
 
 LOG=logging.getLogger("drone_viz.live")
 
@@ -21,19 +24,23 @@ def _hardware(stream):
         raise RuntimeError(f"Refusing hardware mode: expected vendored cflib at {script_dir}, got {cflib.__file__}")
     import cflib_control as control
     Base=control.FlightRecorder
+    assembler=LiveSampleAssembler(stream, clock_group=control.CLOCK_GROUP)
     class LiveFlightRecorder(Base):
         def _make_callback(self,name):
-            original=super()._make_callback(name); columns=self.columns[name]
+            original=super()._make_callback(name)
             def callback(timestamp,data,logconf):
-                try: original(timestamp,data,logconf)
-                finally:
-                    try: stream.offer({"kind":"raw","group":name,"timestamp_ms":timestamp,"data":dict(data)})
-                    except Exception: LOG.exception("Live tee failed; original recorder continues")
+                # Preserve the original logging callback exactly.  Live-view
+                # failures are contained and can never propagate to cflib.
+                original(timestamp,data,logconf)
+                try:
+                    assembler.offer_block(name, timestamp, time.time()-self.t0, dict(data))
+                except Exception:
+                    LOG.exception("Live tee failed; original recorder continues")
             return callback
         def mark(self,label):
             try: super().mark(label)
             finally:
-                try: stream.offer({"kind":"event","time_s":__import__("time").time()-self.t0,"label":label})
+                try: stream.offer({"kind":"event","time_s":time.time()-self.t0,"label":label})
                 except Exception: LOG.exception("Live event tee failed")
     control.FlightRecorder=LiveFlightRecorder
     control.crtp.init_drivers(); kill=control.KillSwitch(); kill.install(); control.fly_loop(kill)
@@ -49,7 +56,17 @@ def main(argv=None):
     else:
         producer=threading.Thread(target=_hardware,args=(stream,),daemon=False)
     if a.headless:
-        producer.start(); producer.join(); print(f"offered={stream.stats.offered} dropped={stream.stats.dropped}"); return 0
+        if not (a.replay or a.simulate):
+            p.error("--headless is only supported with --replay or --simulate")
+        producer.start(); consumed=0
+        while producer.is_alive() or not stream.queue.empty():
+            try:
+                stream.queue.get(timeout=.1); consumed+=1
+            except queue.Empty:
+                pass
+        producer.join()
+        print(f"offered={stream.stats.offered} consumed={consumed} dropped={stream.stats.dropped}")
+        return 0
     from drone_viz.live.ui import run_ui
     return run_ui(stream,producer)
 

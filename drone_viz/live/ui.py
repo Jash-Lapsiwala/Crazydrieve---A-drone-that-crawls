@@ -16,10 +16,16 @@ class LiveWindow(QtWidgets.QMainWindow):
         super().__init__(); self.stream=stream; self.setWindowTitle("Crazyflie read-only live monitor")
         self.samples=deque(maxlen=5000); self.phase="waiting"; self.history=history
         root=QtWidgets.QWidget(); layout=QtWidgets.QVBoxLayout(root); self.setCentralWidget(root)
-        self.status=QtWidgets.QLabel("Waiting for data — read-only monitor"); layout.addWidget(self.status)
+        self.status=QtWidgets.QLabel("Waiting for data - read-only monitor"); layout.addWidget(self.status)
+        self.summary=QtWidgets.QLabel("Rolling summary: waiting for motor data"); layout.addWidget(self.summary)
         self.grid=pg.GraphicsLayoutWidget(); layout.addWidget(self.grid)
         titles=("Loaded voltage / power proxy","Motor duty (%)","Attitude (deg)","Position / z-range (m)")
         self.plots=[self.grid.addPlot(row=i,col=0,title=title) for i,title in enumerate(titles)]
+        for plot in self.plots: plot.setLabel("bottom", "Flight time", units="s")
+        self.plots[0].setLabel("left", "Voltage / proxy", units="V")
+        self.plots[1].setLabel("left", "Motor duty", units="%")
+        self.plots[2].setLabel("left", "Attitude", units="deg")
+        self.plots[3].setLabel("left", "Position / range", units="m")
         self.curves=[]
         self.curves.append([self.plots[0].plot(pen=pg.mkPen("#0072B2",width=2),name="voltage"),self.plots[0].plot(pen=pg.mkPen("#E69F00",width=2),name="proxy")])
         self.curves.append([self.plots[1].plot(pen=pg.mkPen(c,width=1)) for c in ("#0072B2","#E69F00","#009E73","#CC79A7","#000000")]); self.plots[1].addLine(y=100,pen=pg.mkPen("#D55E00",style=QtCore.Qt.PenStyle.DashLine))
@@ -36,7 +42,9 @@ class LiveWindow(QtWidgets.QMainWindow):
             try: msg=self.stream.queue.get_nowait()
             except queue.Empty: break
             if msg.get("kind")=="event": self.phase=msg["label"]
-            elif msg.get("kind")=="sample": self.samples.append(msg)
+            elif msg.get("kind")=="sample":
+                msg["phase"]=self.phase
+                self.samples.append(msg)
         if not self.samples: return
         rows=[m["data"] for m in self.samples]; x=np.array([m["time_s"] for m in self.samples]); cutoff=x[-1]-config.LIVE_WINDOW_S; keep=x>=cutoff; x=x[keep]; rows=[r for r,k in zip(rows,keep) if k]
         arr=lambda key: np.array([float(r.get(key,np.nan)) if r.get(key) is not None else np.nan for r in rows])
@@ -51,7 +59,19 @@ class LiveWindow(QtWidgets.QMainWindow):
         if mean[-1]>=config.SATURATION_DUTY*100: warnings.append("MOTOR SATURATION")
         if spread>10: warnings.append("MOTOR IMBALANCE")
         if self.stream.stats.dropped: warnings.append(f"UI DROPPED {self.stream.stats.dropped} FRAMES")
-        self.status.setText(f"Phase: {self.phase} | loaded V {v[-1]:.2f} | duty {mean[-1]:.1f}% | headroom {headroom:.1f}% | proxy {proxy[-1]:.2f} V·duty (not W) | {'; '.join(warnings)}")
+        if len(x)>1 and x[-1]-x[-2]>config.LARGE_GAP_S: warnings.append("LOG / RADIO GAP")
+        self.status.setText(f"Phase: {self.phase} | loaded V {v[-1]:.2f} | duty {mean[-1]:.1f}% | headroom {headroom:.1f}% | proxy {proxy[-1]:.2f} V*duty (not W) | {'; '.join(warnings)}")
+        on=mean>config.MOTORS_ON_DUTY*100
+        hover=np.array([m.get("phase","").lower().startswith("hovering")
+                        for m,k in zip(self.samples,keep) if k]) & on
+        chosen=hover if hover.any() else on
+        mean_v=float(np.nanmean(v[chosen])) if chosen.any() else float("nan")
+        mean_duty=float(np.nanmean(mean[chosen])) if chosen.any() else float("nan")
+        mean_proxy=float(np.nanmean(proxy[chosen])) if chosen.any() else float("nan")
+        self.summary.setText(
+            f"Rolling {'hover' if hover.any() else 'motors-on'} summary: "
+            f"loaded V {mean_v:.2f} | mean duty {mean_duty:.1f}% | "
+            f"mean headroom {100-mean_duty:.1f}% | proxy {mean_proxy:.2f} V*duty (not W)")
 
 
 def run_ui(stream, producer=None):

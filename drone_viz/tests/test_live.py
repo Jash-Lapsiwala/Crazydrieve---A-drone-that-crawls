@@ -1,7 +1,12 @@
 import subprocess
 import sys
+import queue
+import pandas as pd
+import pytest
 from drone_viz.io import load_flight
-from drone_viz.live.stream import BoundedStream, replay_messages, simulate_messages
+from drone_viz.io.loader import FlightData
+from drone_viz.live.stream import (BoundedStream, LiveSampleAssembler,
+                                   replay_messages, simulate_messages)
 from drone_viz.metrics import compute_metrics
 from drone_viz.synthetic import write_synthetic_flight
 
@@ -11,15 +16,39 @@ def test_queue_overflow_never_blocks():
     assert stream.offer(2) is False
     assert stream.stats.dropped==1
 
+def test_live_assembler_carries_blocks_forward_on_pose():
+    stream=BoundedStream(maxsize=10); assembler=LiveSampleAssembler(stream)
+    assembler.offer_block("Battery", 90, .09, {"pm.vbat": 3.7})
+    assembler.offer_block("Motors", 95, .095, {"motor.m1": 123})
+    assembler.offer_block("Pose", 100, .10, {"stateEstimate.x": 1.0})
+    message=stream.queue.get_nowait()
+    assert message["kind"]=="sample"
+    assert message["data"]["pm.vbat"]==3.7
+    assert message["data"]["motor.m1"]==123
+    assert message["data"]["stateEstimate.x"]==1.0
+    assert message["data"]["timestamp_ms"]==100
+
 def test_replay_and_simulation_same_offline_table(tmp_path):
     stream=BoundedStream(maxsize=10000); table=simulate_messages(stream,sleep=False,seed=8)
     raw=write_synthetic_flight(tmp_path/"same.xlsx",dropout=True,seed=8)
     flight=load_flight(raw,tmp_path/"out",False)
-    assert len(table)==len(flight.table)
-    assert compute_metrics(flight)["hover_mean_duty_pct"] is not None
+    messages=[]
+    while True:
+        try: messages.append(stream.queue.get_nowait())
+        except queue.Empty: break
+    samples=pd.DataFrame([m["data"] for m in messages if m["kind"]=="sample"])
+    events=pd.DataFrame([{"time_s":m["time_s"],"label":m["label"]}
+                         for m in messages if m["kind"]=="event"])
+    streamed=FlightData(raw, samples, events, flight.segments, [], "synthetic")
+    offline=compute_metrics(flight); live=compute_metrics(streamed)
+    assert len(table)==len(flight.table)==len(samples)
+    for key in ("duration_s", "hover_loaded_voltage_v", "hover_mean_duty_pct",
+                "hover_power_proxy_v_duty", "peak_duty_pct",
+                "integrated_energy_proxy_v_duty_s", "forward_distance_m"):
+        assert live[key] == pytest.approx(offline[key], nan_ok=True)
 
 def test_headless_replay_smoke(tmp_path):
     raw=write_synthetic_flight(tmp_path/"flight.xlsx",duration_s=4)
     result=subprocess.run([sys.executable,"-m","drone_viz.live_fly","--replay",str(raw),"--headless"],capture_output=True,text=True,timeout=30)
     assert result.returncode==0, result.stderr
-    assert "offered=" in result.stdout
+    assert "offered=" in result.stdout and "dropped=0" in result.stdout
