@@ -32,6 +32,21 @@ class LiveWindow(QtWidgets.QMainWindow):
         self.curves.append([self.plots[2].plot(pen=pg.mkPen(c)) for c in ("#0072B2","#E69F00","#009E73")])
         self.curves.append([self.plots[3].plot(pen=pg.mkPen(c)) for c in ("#0072B2","#E69F00","#009E73","#000000")])
         self.timer=QtCore.QTimer(self); self.timer.timeout.connect(self._safe_update); self.timer.start(50); self.resize(1100,850)
+        self.history_plot=None; self.current_point=None
+        if history:
+            dock=QtWidgets.QDockWidget("Same-hardware hover history",self)
+            panel=QtWidgets.QWidget(); side=QtWidgets.QVBoxLayout(panel)
+            side.addWidget(QtWidgets.QLabel("Prior runs (blue) vs current hover (orange)"))
+            self.history_plot=pg.PlotWidget()
+            self.history_plot.setLabel("bottom","Loaded voltage",units="V")
+            self.history_plot.setLabel("left","Mean motor duty",units="%")
+            self.history_plot.plot([p["loaded_voltage_v"] for p in history],
+                                   [p["mean_duty_pct"] for p in history],
+                                   pen=None,symbol="o",symbolBrush="#0072B2")
+            self.current_point=self.history_plot.plot([],[],pen=None,symbol="star",
+                                                       symbolSize=14,symbolBrush="#E69F00")
+            side.addWidget(self.history_plot); dock.setWidget(panel)
+            self.addDockWidget(QtCore.Qt.DockWidgetArea.RightDockWidgetArea,dock)
 
     def _safe_update(self):
         try: self._update()
@@ -72,9 +87,11 @@ class LiveWindow(QtWidgets.QMainWindow):
             f"Rolling {'hover' if hover.any() else 'motors-on'} summary: "
             f"loaded V {mean_v:.2f} | mean duty {mean_duty:.1f}% | "
             f"mean headroom {100-mean_duty:.1f}% | proxy {mean_proxy:.2f} V*duty (not W)")
+        if self.current_point is not None and hover.any():
+            self.current_point.setData([mean_v],[mean_duty])
 
 
-def run_ui(stream, producer=None):
-    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([]); window=LiveWindow(stream); window.show()
+def run_ui(stream, producer=None, history=None):
+    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([]); window=LiveWindow(stream,history); window.show()
     if producer: producer.start()
     return app.exec()

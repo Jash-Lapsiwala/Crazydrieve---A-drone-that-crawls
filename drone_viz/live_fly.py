@@ -48,6 +48,10 @@ def _hardware(stream):
 
 def main(argv=None):
     p=argparse.ArgumentParser(); mode=p.add_mutually_exclusive_group(); mode.add_argument("--replay",type=Path); mode.add_argument("--simulate",action="store_true"); p.add_argument("--speed",type=float,default=1.0); p.add_argument("--headless",action="store_true",help="Stream without opening a UI (tests)")
+    p.add_argument("--hardware-state",choices=config.HARDWARE_STATES,default="other")
+    p.add_argument("--history-folder",type=Path,help="Folder of prior raw workbooks (read-only)")
+    p.add_argument("--metadata-dir",type=Path,default=config.DEFAULT_METADATA_DIR)
+    p.add_argument("--history-count",type=int,default=5)
     a=p.parse_args(argv); logging.basicConfig(level=logging.INFO); stream=BoundedStream()
     if a.replay:
         table=load_flight(a.replay).table; producer=threading.Thread(target=replay_messages,args=(table,stream,a.speed,not a.headless),daemon=True)
@@ -67,7 +71,11 @@ def main(argv=None):
         producer.join()
         print(f"offered={stream.stats.offered} consumed={consumed} dropped={stream.stats.dropped}")
         return 0
+    history=[]
+    if a.history_folder:
+        from drone_viz.live.history import load_history
+        history=load_history(a.history_folder,a.hardware_state,a.history_count,a.metadata_dir)
     from drone_viz.live.ui import run_ui
-    return run_ui(stream,producer)
+    return run_ui(stream,producer,history)
 
 if __name__=="__main__": raise SystemExit(main())

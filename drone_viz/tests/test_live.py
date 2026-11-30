@@ -7,8 +7,10 @@ from drone_viz.io import load_flight
 from drone_viz.io.loader import FlightData
 from drone_viz.live.stream import (BoundedStream, LiveSampleAssembler,
                                    replay_messages, simulate_messages)
+from drone_viz.live.history import load_history
 from drone_viz.metrics import compute_metrics
 from drone_viz.synthetic import write_synthetic_flight
+from drone_viz.io.metadata import RunMetadata, save_metadata
 
 def test_queue_overflow_never_blocks():
     stream=BoundedStream(maxsize=1)
@@ -52,3 +54,10 @@ def test_headless_replay_smoke(tmp_path):
     result=subprocess.run([sys.executable,"-m","drone_viz.live_fly","--replay",str(raw),"--headless"],capture_output=True,text=True,timeout=30)
     assert result.returncode==0, result.stderr
     assert "offered=" in result.stdout and "dropped=0" in result.stdout
+
+def test_history_filters_hardware_state(tmp_path):
+    raw=write_synthetic_flight(tmp_path/"flight_20260101_120000.xlsx")
+    metadata=tmp_path/"metadata"
+    save_metadata(raw,RunMetadata(hardware_state="wheels_v2"),metadata)
+    assert len(load_history(tmp_path,"wheels_v2",metadata_dir=metadata))==1
+    assert load_history(tmp_path,"stock_pre_nov9",metadata_dir=metadata)==[]

@@ -19,6 +19,8 @@ python -m drone_viz.live_fly
 
 Run all commands from the repository root with the toolkit venv active. The wrapper deliberately loads the repository's vendored `cflib`, adds `cflib/` only so the unchanged `from getDir import getDir` resolves, and verifies the package path before hardware mode. Do not launch from inside `cflib/`: there, the package itself is not importable in the normal way. Replay and simulation do not import cflib or touch the radio.
 
+To show the last five tagged hover points for the same hardware in a read-only side panel, add `--hardware-state wheels_v2 --history-folder PATH_TO_FLIGHTS`. Metadata is read from `drone_viz/metadata/` unless `--metadata-dir` is supplied.
+
 On Windows, the unchanged vendored Crazyradio driver requires Zadig's
 **libusb-win32** driver for USB ID `1915:7777`; see `SETUP_WINDOWS.md`.
 
