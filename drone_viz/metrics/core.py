@@ -78,7 +78,9 @@ def compute_metrics(flight: FlightData) -> dict:
     gaps = t.host_time_s.diff()
     flags = list(flight.warnings)
     if (gaps > config.LARGE_GAP_S).any(): flags.append("large_timestamp_gap")
-    if (t.mean_duty >= config.SATURATION_DUTY).any(): flags.append("motor_saturation")
+    motor_fractions = _per_motor_duty_pct(t) / 100
+    if (motor_fractions >= config.SATURATION_DUTY).any().any():
+        flags.append("motor_saturation")
     if flight.events.label.str.contains("KILL|abort", case=False, regex=True, na=False).any(): flags.append("kill_or_abort")
     dt = t.host_time_s.diff().clip(lower=0).fillna(0)
     proxy_integral = float((t.power_proxy_v_duty * dt).sum())

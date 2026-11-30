@@ -91,7 +91,7 @@ class LiveWindow(QtWidgets.QMainWindow):
         headroom=100-float(mean[-1]); spread=max(float(m[-1]) for m in motors)-min(float(m[-1]) for m in motors)
         warnings=[]
         if headroom<config.LOW_HEADROOM_PCT or v[-1]<config.LOW_LOADED_VOLTAGE_V: warnings.append("LOW LOADED VOLTAGE / HEADROOM")
-        if mean[-1]>=config.SATURATION_DUTY*100: warnings.append("MOTOR SATURATION")
+        if any(m[-1]>=config.SATURATION_DUTY*100 for m in motors): warnings.append("MOTOR SATURATION")
         if spread>10: warnings.append("MOTOR IMBALANCE")
         if self.stream.stats.dropped: warnings.append(f"UI DROPPED {self.stream.stats.dropped} FRAMES")
         if len(x)>1 and x[-1]-x[-2]>config.LARGE_GAP_S: warnings.append("LOG / RADIO GAP")

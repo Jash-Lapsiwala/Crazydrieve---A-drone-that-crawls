@@ -51,6 +51,7 @@ def test_each_motor_command_has_its_own_duty_percentage(tmp_path):
     metrics=compute_metrics(load_flight(raw,tmp_path/"out",False))
     assert metrics["hover_motor_mean_duty_pct"]==pytest.approx(expected)
     assert metrics["hover_mean_duty_pct"]==pytest.approx(62.5)
+    assert "motor_saturation" in metrics["quality_flags"]
 
 def test_saturation_extrapolation():
     # duty = 2/V, so duty reaches one at 2 V
