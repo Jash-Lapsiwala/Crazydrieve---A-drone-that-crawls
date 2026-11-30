@@ -15,7 +15,14 @@ from drone_viz.live.stream import (BoundedStream, LiveSampleAssembler,
 LOG=logging.getLogger("drone_viz.live")
 
 
-def _hardware(stream):
+def _controller_value(name, value, use_pid=False):
+    """Override only the original LQR enable write when PID is requested."""
+    if use_pid and name == "lqr.use":
+        return "0"
+    return value
+
+
+def _load_control():
     root=config.REPO_ROOT; script_dir=root/"cflib"
     for path in (str(root),str(script_dir)):
         if path not in sys.path: sys.path.insert(0,path)
@@ -23,6 +30,20 @@ def _hardware(stream):
     if Path(cflib.__file__).resolve().parent != script_dir.resolve():
         raise RuntimeError(f"Refusing hardware mode: expected vendored cflib at {script_dir}, got {cflib.__file__}")
     import cflib_control as control
+    return control
+
+
+def _hardware(stream, use_pid=False, control=None, kill=None):
+    control=control or _load_control()
+    if use_pid:
+        from cflib.crazyflie.param import Param
+        original_set_value=Param.set_value
+        def set_value(param, complete_name, value):
+            selected=_controller_value(complete_name,value,True)
+            if complete_name=="lqr.use":
+                LOG.warning("PID mode: overriding original lqr.use=%s with lqr.use=0",value)
+            return original_set_value(param,complete_name,selected)
+        Param.set_value=set_value
     Base=control.FlightRecorder
     assembler=LiveSampleAssembler(stream, clock_group=control.CLOCK_GROUP)
     class LiveFlightRecorder(Base):
@@ -43,7 +64,7 @@ def _hardware(stream):
                 try: stream.offer({"kind":"event","time_s":time.time()-self.t0,"label":label})
                 except Exception: LOG.exception("Live event tee failed")
     control.FlightRecorder=LiveFlightRecorder
-    control.crtp.init_drivers(); kill=control.KillSwitch(); kill.install(); control.fly_loop(kill)
+    control.fly_loop(kill)
 
 
 def main(argv=None):
@@ -52,13 +73,20 @@ def main(argv=None):
     p.add_argument("--history-folder",type=Path,help="Folder of prior raw workbooks (read-only)")
     p.add_argument("--metadata-dir",type=Path,default=config.DEFAULT_METADATA_DIR)
     p.add_argument("--history-count",type=int,default=5)
+    p.add_argument("--pid",action="store_true",help="Run the original route but force lqr.use=0")
+    p.add_argument("--ui-kill",action="store_true",help="Show a UI button that only triggers the original kill switch")
     a=p.parse_args(argv); logging.basicConfig(level=logging.INFO); stream=BoundedStream()
+    kill=None
     if a.replay:
         table=load_flight(a.replay).table; producer=threading.Thread(target=replay_messages,args=(table,stream,a.speed,not a.headless),daemon=True)
     elif a.simulate:
         producer=threading.Thread(target=simulate_messages,args=(stream,a.speed,not a.headless),daemon=True)
     else:
-        producer=threading.Thread(target=_hardware,args=(stream,),daemon=False)
+        control=_load_control()
+        control.crtp.init_drivers()
+        kill=control.KillSwitch()
+        kill.install()
+        producer=threading.Thread(target=_hardware,args=(stream,a.pid,control,kill),daemon=False)
     if a.headless:
         if not (a.replay or a.simulate):
             p.error("--headless is only supported with --replay or --simulate")
@@ -76,6 +104,6 @@ def main(argv=None):
         from drone_viz.live.history import load_history
         history=load_history(a.history_folder,a.hardware_state,a.history_count,a.metadata_dir)
     from drone_viz.live.ui import run_ui
-    return run_ui(stream,producer,history)
+    return run_ui(stream,producer,history,kill if a.ui_kill else None)
 
 if __name__=="__main__": raise SystemExit(main())

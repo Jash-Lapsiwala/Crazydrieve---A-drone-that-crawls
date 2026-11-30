@@ -11,12 +11,32 @@ from drone_viz.live.history import load_history
 from drone_viz.metrics import compute_metrics
 from drone_viz.synthetic import write_synthetic_flight
 from drone_viz.io.metadata import RunMetadata, save_metadata
+from drone_viz.live_fly import _controller_value
+
+class FakeKill:
+    def __init__(self): self.reason=None
+    def trigger(self,reason): self.reason=reason
 
 def test_queue_overflow_never_blocks():
     stream=BoundedStream(maxsize=1)
     assert stream.offer(1) is True
     assert stream.offer(2) is False
     assert stream.stats.dropped==1
+
+def test_pid_override_changes_only_lqr_enable():
+    assert _controller_value("lqr.use","1",True)=="0"
+    assert _controller_value("lqr.trimRoll","-0.5",True)=="-0.5"
+    assert _controller_value("lqr.use","1",False)=="1"
+
+def test_ui_kill_calls_only_original_trigger(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM","offscreen")
+    from PyQt6 import QtWidgets
+    from drone_viz.live.ui import LiveWindow
+    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    kill=FakeKill(); window=LiveWindow(BoundedStream(),kill=kill)
+    window.findChild(QtWidgets.QPushButton,"killButton").click()
+    assert kill.reason=="UI KILL button"
+    window.close()
 
 def test_live_assembler_carries_blocks_forward_on_pose():
     stream=BoundedStream(maxsize=10); assembler=LiveSampleAssembler(stream)

@@ -21,6 +21,8 @@ Run all commands from the repository root with the toolkit venv active. The wrap
 
 To show the last five tagged hover points for the same hardware in a read-only side panel, add `--hardware-state wheels_v2 --history-folder PATH_TO_FLIGHTS`. Metadata is read from `drone_viz/metadata/` unless `--metadata-dir` is supplied.
 
+The optional emergency UI button is off by default. Add `--ui-kill` to show a large red button that only calls the original `KillSwitch.trigger()` path. After using it, power-cycle the Crazyflie before another flight.
+
 On Windows, the unchanged vendored Crazyradio driver requires Zadig's
 **libusb-win32** driver for USB ID `1915:7777`; see `SETUP_WINDOWS.md`.
 

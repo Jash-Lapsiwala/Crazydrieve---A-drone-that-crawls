@@ -12,12 +12,18 @@ LOG = logging.getLogger(__name__)
 
 
 class LiveWindow(QtWidgets.QMainWindow):
-    def __init__(self, stream, history=None):
+    def __init__(self, stream, history=None, kill=None):
         super().__init__(); self.stream=stream; self.setWindowTitle("Crazyflie read-only live monitor")
         self.samples=deque(maxlen=5000); self.phase="waiting"; self.history=history
         root=QtWidgets.QWidget(); layout=QtWidgets.QVBoxLayout(root); self.setCentralWidget(root)
         self.status=QtWidgets.QLabel("Waiting for data - read-only monitor"); layout.addWidget(self.status)
         self.summary=QtWidgets.QLabel("Rolling summary: waiting for motor data"); layout.addWidget(self.summary)
+        if kill is not None:
+            button=QtWidgets.QPushButton("KILL MOTORS - EMERGENCY ONLY")
+            button.setObjectName("killButton")
+            button.setStyleSheet("QPushButton {background:#b00020;color:white;font-weight:bold;font-size:18px;padding:12px}")
+            button.clicked.connect(lambda: self._safe_kill(kill))
+            layout.addWidget(button)
         self.grid=pg.GraphicsLayoutWidget(); layout.addWidget(self.grid)
         titles=("Loaded voltage / power proxy","Motor duty (%)","Attitude (deg)","Position / z-range (m)")
         self.plots=[self.grid.addPlot(row=i,col=0,title=title) for i,title in enumerate(titles)]
@@ -51,6 +57,13 @@ class LiveWindow(QtWidgets.QMainWindow):
     def _safe_update(self):
         try: self._update()
         except Exception: LOG.exception("Live UI update failed; flight/logging thread is unaffected")
+
+    def _safe_kill(self, kill):
+        try:
+            kill.trigger("UI KILL button")
+            self.status.setText("KILL SWITCH TRIGGERED FROM UI")
+        except Exception:
+            LOG.exception("UI kill request failed")
 
     def _update(self):
         for _ in range(200):
@@ -91,7 +104,7 @@ class LiveWindow(QtWidgets.QMainWindow):
             self.current_point.setData([mean_v],[mean_duty])
 
 
-def run_ui(stream, producer=None, history=None):
-    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([]); window=LiveWindow(stream,history); window.show()
+def run_ui(stream, producer=None, history=None, kill=None):
+    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([]); window=LiveWindow(stream,history,kill); window.show()
     if producer: producer.start()
     return app.exec()

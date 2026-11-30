@@ -8,7 +8,7 @@ import tempfile
 
 from drone_viz import config
 
-EXPECTED={"numpy":"2.2.6","scipy":"1.15.3","PyQt6":"6.7.1","pyqtgraph":"0.14.0","openpyxl":"3.1.5","pandas":"2.2.3","plotly":"6.1.2","kaleido":"0.2.1","pytest":"8.3.5","cflib":"0.1.34"}
+EXPECTED={"numpy":"2.2.6","scipy":"1.15.3","PyQt6":"6.7.1","pyqtgraph":"0.14.0","openpyxl":"3.1.5","pandas":"2.2.3","plotly":"6.1.2","kaleido":"1.2.0","pytest":"8.3.5","cflib":"0.1.34"}
 
 def line(ok,name,detail,fix=""):
     print(f"{'PASS' if ok else 'FAIL'} {name}: {detail}" + (f" | FIX: {fix}" if not ok else ""))
