@@ -19,6 +19,9 @@ python -m drone_viz.live_fly
 
 Run all commands from the repository root with the toolkit venv active. The wrapper deliberately loads the repository's vendored `cflib`, adds `cflib/` only so the unchanged `from getDir import getDir` resolves, and verifies the package path before hardware mode. Do not launch from inside `cflib/`: there, the package itself is not importable in the normal way. Replay and simulation do not import cflib or touch the radio.
 
+On Windows, the unchanged vendored Crazyradio driver requires Zadig's
+**libusb-win32** driver for USB ID `1915:7777`; see `SETUP_WINDOWS.md`.
+
 ## Assumptions and conventions
 
 - Hover is 1 second after the first `hovering` event until the earlier of the next event or 5 seconds after `hovering`, with mean motor duty above 1%.

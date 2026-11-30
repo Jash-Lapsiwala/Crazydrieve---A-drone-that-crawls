@@ -28,9 +28,16 @@ Offline analysis needs only Python and these packages. It does **not** need a dr
 
 ## Flight-day radio setup
 
-The script uses `radio://0/80/2M`. Install the Crazyradio Windows USB driver using the current official Bitcraze instructions: <https://www.bitcraze.io/documentation/repository/crazyflie-lib-python/master/installation/usb_permissions/#windows>. The usual Windows method is Zadig: select the Crazyradio device and install the WinUSB driver. Re-check the linked page on flight day because driver guidance can change.
+The script uses `radio://0/80/2M`. This repository's vendored
+`cflib/drivers/crazyradio.py` explicitly selects PyUSB's legacy `libusb0`
+backend on Windows. In Zadig, select **Crazyradio 2.0** (USB ID `1915:7777`)
+and install **libusb-win32**. Do not select WinUSB for this unchanged vendored
+copy: WinUSB works with libusb-1.0, but the repository's Windows branch does
+not use that backend. Re-check the official Bitcraze documentation on flight
+day because upstream guidance can change:
+<https://www.bitcraze.io/documentation/repository/crazyflie-lib-python/master/installation/usb_permissions/>.
 
-Connect the Crazyradio PA, power the Crazyflie, then run:
+Reconnect the Crazyradio after changing its driver, power the Crazyflie, then run:
 
 ```powershell
 python -m drone_viz.doctor
