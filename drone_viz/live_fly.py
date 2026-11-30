@@ -37,6 +37,21 @@ def _configure_gain_source(control, requested=None):
     return candidate
 
 
+def _install_set_param_compat(control):
+    """Support the legacy cleanup spelling used by the existing flight file.
+
+    The original route calls ``scf.cf.set_param(scf, name, value)`` after
+    landing, while cflib exposes ``scf.cf.param.set_value(name, value)``.
+    Install only the missing alias and leave existing implementations alone.
+    """
+    crazyflie_class=control.Crazyflie
+    if hasattr(crazyflie_class,"set_param"):
+        return
+    def set_param(cf, sync_cf, name, value):
+        cf.param.set_value(name,value)
+    crazyflie_class.set_param=set_param
+
+
 def _load_control():
     root=config.REPO_ROOT; script_dir=root/"cflib"
     for path in (str(root),str(script_dir)):
@@ -67,6 +82,7 @@ def _run_original_once(control, kill):
 def _hardware(stream, use_pid=False, control=None, kill=None, gains_path=None,
               run_once=False):
     control=control or _load_control()
+    _install_set_param_compat(control)
     if use_pid:
         # The original script loads a machine-specific K.csv even though PID
         # does not use those gains. Avoid that irrelevant file dependency.
@@ -157,6 +173,7 @@ def main(argv=None):
         from drone_viz.live.history import load_history
         history=load_history(a.history_folder,a.hardware_state,a.history_count,a.metadata_dir)
     from drone_viz.live.ui import run_ui
-    return run_ui(stream,producer,history,kill if a.ui_kill else None)
+    return run_ui(stream,producer,history,kill if a.ui_kill else None,
+                  close_on_end=a.run_once)
 
 if __name__=="__main__": raise SystemExit(main())

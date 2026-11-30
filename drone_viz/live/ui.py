@@ -12,9 +12,10 @@ LOG = logging.getLogger(__name__)
 
 
 class LiveWindow(QtWidgets.QMainWindow):
-    def __init__(self, stream, history=None, kill=None):
+    def __init__(self, stream, history=None, kill=None, close_on_end=False):
         super().__init__(); self.stream=stream; self.setWindowTitle("Crazyflie read-only live monitor")
         self.samples=deque(maxlen=5000); self.phase="waiting"; self.history=history
+        self.close_on_end=close_on_end
         root=QtWidgets.QWidget(); layout=QtWidgets.QVBoxLayout(root); self.setCentralWidget(root)
         self.status=QtWidgets.QLabel("Waiting for data - read-only monitor"); layout.addWidget(self.status)
         self.summary=QtWidgets.QLabel("Rolling summary: waiting for motor data"); layout.addWidget(self.summary)
@@ -69,7 +70,10 @@ class LiveWindow(QtWidgets.QMainWindow):
         for _ in range(200):
             try: msg=self.stream.queue.get_nowait()
             except queue.Empty: break
-            if msg.get("kind")=="event": self.phase=msg["label"]
+            if msg.get("kind")=="end":
+                self.status.setText("Script complete - flight data saved")
+                if self.close_on_end: QtCore.QTimer.singleShot(250,self.close)
+            elif msg.get("kind")=="event": self.phase=msg["label"]
             elif msg.get("kind")=="sample":
                 msg["phase"]=self.phase
                 self.samples.append(msg)
@@ -107,7 +111,7 @@ class LiveWindow(QtWidgets.QMainWindow):
             self.current_point.setData([mean_v],[mean_duty])
 
 
-def run_ui(stream, producer=None, history=None, kill=None):
-    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([]); window=LiveWindow(stream,history,kill); window.show()
+def run_ui(stream, producer=None, history=None, kill=None, close_on_end=False):
+    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([]); window=LiveWindow(stream,history,kill,close_on_end); window.show()
     if producer: producer.start()
     return app.exec()

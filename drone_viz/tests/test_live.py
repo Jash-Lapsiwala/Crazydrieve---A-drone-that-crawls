@@ -13,7 +13,8 @@ from drone_viz.metrics import compute_metrics
 from drone_viz.synthetic import write_synthetic_flight
 from drone_viz.io.metadata import RunMetadata, save_metadata
 from drone_viz.live_fly import (_configure_gain_source, _controller_value,
-                                _hardware, _load_control, _run_original_once,
+                                _hardware, _install_set_param_compat,
+                                _load_control, _run_original_once,
                                 _skip_lqr_gains_for_pid)
 
 class FakeKill:
@@ -83,6 +84,7 @@ def test_hardware_one_shot_tees_original_recorder_path(tmp_path):
         def mark(self,label): pass
     calls=[]
     class Control:
+        class Crazyflie: pass
         FlightRecorder=Recorder
         CLOCK_GROUP="Pose"
         @staticmethod
@@ -103,6 +105,16 @@ def test_hardware_one_shot_tees_original_recorder_path(tmp_path):
     assert calls==["scan","original-main"]
     assert [message["kind"] for message in messages]==["sample","event","end"]
     assert messages[0]["data"]["motor.m1"]==65535
+
+def test_cleanup_parameter_compatibility_alias():
+    writes=[]
+    class Crazyflie: pass
+    control=type("Control",(),{"Crazyflie":Crazyflie})
+    _install_set_param_compat(control)
+    cf=Crazyflie(); cf.param=type("Param",(),{
+        "set_value":lambda self,name,value:writes.append((name,value))})()
+    cf.set_param(object(),"supervisor.tmblChckEn",1)
+    assert writes==[("supervisor.tmblChckEn",1)]
 
 def test_ui_kill_calls_only_original_trigger(monkeypatch):
     monkeypatch.setenv("QT_QPA_PLATFORM","offscreen")
