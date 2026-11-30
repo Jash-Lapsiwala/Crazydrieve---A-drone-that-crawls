@@ -86,7 +86,8 @@ def compute_metrics(flight: FlightData) -> dict:
         "battery_level_pct_unreliable_under_load": float(motors_on["pm.batteryLevel"].mean()) if "pm.batteryLevel" in motors_on and not motors_on.empty else None,
         "quality_flags": sorted(set(flags)),
     }
-    pre = t[t.mean_duty <= config.MOTORS_ON_DUTY]
+    first_motor_time = float(motors_on.host_time_s.iloc[0]) if not motors_on.empty else math.inf
+    pre = t[(t.host_time_s < first_motor_time) & (t.mean_duty <= config.MOTORS_ON_DUTY)]
     result["voltage_sag_v"] = (float(pre["pm.vbat"].tail(5).mean() - motors_on["pm.vbat"].head(25).mean())
                                if "pm.vbat" in t and not pre.empty and not motors_on.empty else None)
     available = [c for c in MOTORS if c in hover]

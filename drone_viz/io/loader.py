@@ -52,7 +52,8 @@ def _segments(table: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
     markers.sort(key=lambda item: item[1])
     return pd.DataFrame([{"segment": name, "start_s": start,
                           "end_s": markers[i + 1][1] if i + 1 < len(markers) else end}
-                         for i, (name, start) in enumerate(markers)])
+                         for i, (name, start) in enumerate(markers)],
+                        columns=["segment", "start_s", "end_s"])
 
 
 def load_flight(path: Path | str, output_dir: Path | str | None = config.DEFAULT_OUTPUT_DIR,
