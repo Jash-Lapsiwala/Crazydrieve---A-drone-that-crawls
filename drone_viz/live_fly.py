@@ -1,0 +1,56 @@
+"""Safe live entry point: replay/simulate require no radio; hardware tees recorder callbacks."""
+import argparse
+import logging
+from pathlib import Path
+import sys
+import threading
+
+from drone_viz import config
+from drone_viz.io import load_flight
+from drone_viz.live.stream import BoundedStream, replay_messages, simulate_messages
+
+LOG=logging.getLogger("drone_viz.live")
+
+
+def _hardware(stream):
+    root=config.REPO_ROOT; script_dir=root/"cflib"
+    for path in (str(root),str(script_dir)):
+        if path not in sys.path: sys.path.insert(0,path)
+    import cflib
+    if Path(cflib.__file__).resolve().parent != script_dir.resolve():
+        raise RuntimeError(f"Refusing hardware mode: expected vendored cflib at {script_dir}, got {cflib.__file__}")
+    import cflib_control as control
+    Base=control.FlightRecorder
+    class LiveFlightRecorder(Base):
+        def _make_callback(self,name):
+            original=super()._make_callback(name); columns=self.columns[name]
+            def callback(timestamp,data,logconf):
+                try: original(timestamp,data,logconf)
+                finally:
+                    try: stream.offer({"kind":"raw","group":name,"timestamp_ms":timestamp,"data":dict(data)})
+                    except Exception: LOG.exception("Live tee failed; original recorder continues")
+            return callback
+        def mark(self,label):
+            try: super().mark(label)
+            finally:
+                try: stream.offer({"kind":"event","time_s":__import__("time").time()-self.t0,"label":label})
+                except Exception: LOG.exception("Live event tee failed")
+    control.FlightRecorder=LiveFlightRecorder
+    control.crtp.init_drivers(); kill=control.KillSwitch(); kill.install(); control.fly_loop(kill)
+
+
+def main(argv=None):
+    p=argparse.ArgumentParser(); mode=p.add_mutually_exclusive_group(); mode.add_argument("--replay",type=Path); mode.add_argument("--simulate",action="store_true"); p.add_argument("--speed",type=float,default=1.0); p.add_argument("--headless",action="store_true",help="Stream without opening a UI (tests)")
+    a=p.parse_args(argv); logging.basicConfig(level=logging.INFO); stream=BoundedStream()
+    if a.replay:
+        table=load_flight(a.replay).table; producer=threading.Thread(target=replay_messages,args=(table,stream,a.speed,not a.headless),daemon=True)
+    elif a.simulate:
+        producer=threading.Thread(target=simulate_messages,args=(stream,a.speed,not a.headless),daemon=True)
+    else:
+        producer=threading.Thread(target=_hardware,args=(stream,),daemon=False)
+    if a.headless:
+        producer.start(); producer.join(); print(f"offered={stream.stats.offered} dropped={stream.stats.dropped}"); return 0
+    from drone_viz.live.ui import run_ui
+    return run_ui(stream,producer)
+
+if __name__=="__main__": raise SystemExit(main())
