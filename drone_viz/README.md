@@ -23,6 +23,8 @@ To show the last five tagged hover points for the same hardware in a read-only s
 
 The optional emergency UI button is off by default. Add `--ui-kill` to show a large red button that only calls the original `KillSwitch.trigger()` path. After using it, power-cycle the Crazyflie before another flight.
 
+The wrapper avoids the author-specific absolute gain path without editing `getDir.py`. LQR mode defaults to `Quadcopter_Simulation_WSK\K.csv`; use `--lqr-gains PATH` to select another file. PID mode skips the unused LQR gain load entirely.
+
 On Windows, the unchanged vendored Crazyradio driver requires Zadig's
 **libusb-win32** driver for USB ID `1915:7777`; see `SETUP_WINDOWS.md`.
 

@@ -76,7 +76,10 @@ class LiveWindow(QtWidgets.QMainWindow):
         if not self.samples: return
         rows=[m["data"] for m in self.samples]; x=np.array([m["time_s"] for m in self.samples]); cutoff=x[-1]-config.LIVE_WINDOW_S; keep=x>=cutoff; x=x[keep]; rows=[r for r,k in zip(rows,keep) if k]
         arr=lambda key: np.array([float(r.get(key,np.nan)) if r.get(key) is not None else np.nan for r in rows])
-        v=arr("pm.vbat"); motors=[arr(f"motor.m{i}")/65535*100 for i in range(1,5)]; mean=np.nanmean(motors,axis=0); proxy=v*mean/100
+        v=arr("pm.vbat"); motors=[arr(f"motor.m{i}")/65535*100 for i in range(1,5)]
+        motor_matrix=np.vstack(motors); valid=np.isfinite(motor_matrix).sum(axis=0)
+        mean=np.divide(np.nansum(motor_matrix,axis=0),valid,
+                       out=np.full(len(x),np.nan),where=valid>0); proxy=v*mean/100
         self.curves[0][0].setData(x,v); self.curves[0][1].setData(x,proxy)
         for curve,y in zip(self.curves[1], motors+[mean]): curve.setData(x,y)
         for curve,key in zip(self.curves[2],("stateEstimate.roll","stateEstimate.pitch","stateEstimate.yaw")): curve.setData(x,arr(key))

@@ -1,6 +1,7 @@
 import subprocess
 import sys
 import queue
+from pathlib import Path
 import pandas as pd
 import pytest
 from drone_viz.io import load_flight
@@ -11,7 +12,8 @@ from drone_viz.live.history import load_history
 from drone_viz.metrics import compute_metrics
 from drone_viz.synthetic import write_synthetic_flight
 from drone_viz.io.metadata import RunMetadata, save_metadata
-from drone_viz.live_fly import _controller_value
+from drone_viz.live_fly import (_configure_gain_source, _controller_value,
+                                _skip_lqr_gains_for_pid)
 
 class FakeKill:
     def __init__(self): self.reason=None
@@ -27,6 +29,17 @@ def test_pid_override_changes_only_lqr_enable():
     assert _controller_value("lqr.use","1",True)=="0"
     assert _controller_value("lqr.trimRoll","-0.5",True)=="-0.5"
     assert _controller_value("lqr.use","1",False)=="1"
+    control=type("Control",(),{})()
+    _skip_lqr_gains_for_pid(control)
+    assert control.load_gains()==[[0.0]*12 for _ in range(4)]
+
+def test_portable_lqr_gain_path(tmp_path):
+    gains=tmp_path/"K.csv"; gains.write_text("portable",encoding="utf-8")
+    class Control:
+        @staticmethod
+        def load_gains(path): return Path(path).read_text(encoding="utf-8")
+    control=Control(); assert _configure_gain_source(control,gains)==gains.resolve()
+    assert control.load_gains()=="portable"
 
 def test_ui_kill_calls_only_original_trigger(monkeypatch):
     monkeypatch.setenv("QT_QPA_PLATFORM","offscreen")

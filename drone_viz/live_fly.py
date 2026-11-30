@@ -22,6 +22,21 @@ def _controller_value(name, value, use_pid=False):
     return value
 
 
+def _skip_lqr_gains_for_pid(control):
+    control.load_gains=lambda path=None: [[0.0]*12 for _ in range(4)]
+    control.send_lqr_gains=lambda scf,gains: LOG.info("PID mode: skipped unused LQR gain upload")
+
+
+def _configure_gain_source(control, requested=None):
+    """Replace the author's absolute K.csv default with a portable source."""
+    candidate=Path(requested).resolve() if requested else config.REPO_ROOT/"Quadcopter_Simulation_WSK"/"K.csv"
+    if not candidate.is_file():
+        raise FileNotFoundError(f"LQR gains not found: {candidate}. Pass --lqr-gains PATH")
+    original_load=control.load_gains
+    control.load_gains=lambda path=None: original_load(candidate if path is None else path)
+    return candidate
+
+
 def _load_control():
     root=config.REPO_ROOT; script_dir=root/"cflib"
     for path in (str(root),str(script_dir)):
@@ -33,9 +48,12 @@ def _load_control():
     return control
 
 
-def _hardware(stream, use_pid=False, control=None, kill=None):
+def _hardware(stream, use_pid=False, control=None, kill=None, gains_path=None):
     control=control or _load_control()
     if use_pid:
+        # The original script loads a machine-specific K.csv even though PID
+        # does not use those gains. Avoid that irrelevant file dependency.
+        _skip_lqr_gains_for_pid(control)
         from cflib.crazyflie.param import Param
         original_set_value=Param.set_value
         def set_value(param, complete_name, value):
@@ -44,6 +62,8 @@ def _hardware(stream, use_pid=False, control=None, kill=None):
                 LOG.warning("PID mode: overriding original lqr.use=%s with lqr.use=0",value)
             return original_set_value(param,complete_name,selected)
         Param.set_value=set_value
+    else:
+        LOG.info("Using LQR gains from %s",_configure_gain_source(control,gains_path))
     Base=control.FlightRecorder
     assembler=LiveSampleAssembler(stream, clock_group=control.CLOCK_GROUP)
     class LiveFlightRecorder(Base):
@@ -74,6 +94,7 @@ def main(argv=None):
     p.add_argument("--metadata-dir",type=Path,default=config.DEFAULT_METADATA_DIR)
     p.add_argument("--history-count",type=int,default=5)
     p.add_argument("--pid",action="store_true",help="Run the original route but force lqr.use=0")
+    p.add_argument("--lqr-gains",type=Path,help="Portable K.csv path for LQR mode")
     p.add_argument("--ui-kill",action="store_true",help="Show a UI button that only triggers the original kill switch")
     a=p.parse_args(argv); logging.basicConfig(level=logging.INFO); stream=BoundedStream()
     kill=None
@@ -86,7 +107,7 @@ def main(argv=None):
         control.crtp.init_drivers()
         kill=control.KillSwitch()
         kill.install()
-        producer=threading.Thread(target=_hardware,args=(stream,a.pid,control,kill),daemon=False)
+        producer=threading.Thread(target=_hardware,args=(stream,a.pid,control,kill,a.lqr_gains),daemon=False)
     if a.headless:
         if not (a.replay or a.simulate):
             p.error("--headless is only supported with --replay or --simulate")
