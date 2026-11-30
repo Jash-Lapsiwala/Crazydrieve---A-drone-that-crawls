@@ -1,0 +1,20 @@
+# Existing repository pins used by the toolkit/live wrapper
+numpy==2.2.6
+scipy==1.15.3
+PyQt6==6.7.1
+PyQt6-Qt6==6.7.3
+PyQt6_sip==13.13.0
+pyqtgraph==0.14.0
+cflib==0.1.34
+cfclient==2026.8.1
+libusb-package==1.0.30.0
+pyusb==1.3.1
+# Workbook I/O (the flight script imports openpyxl but the root requirements omit it)
+openpyxl==3.1.5
+# Typed tables and compact data manipulation
+pandas==2.2.3
+# Self-contained interactive reports; Kaleido provides optional PNG export
+plotly==6.1.2
+kaleido==0.2.1
+# Tests
+pytest==8.3.5

@@ -1,0 +1,47 @@
+# Crazyflie flight visualization and read-only monitoring
+
+This folder is self-contained. It never edits raw `flight_YYYYMMDD_HHMMSS.xlsx` files. Derived caches, reports, demo files, and metadata go under ignored `drone_viz/out/` and `drone_viz/metadata/` by default.
+
+## Staged first run
+
+1. **No drone:** follow [SETUP_WINDOWS.md](SETUP_WINDOWS.md), run `python -m drone_viz.doctor`, then `python -m drone_viz.demo`. Open `drone_viz\out\index.html`.
+2. **No drone:** replay a real log: `python -m drone_viz.live_fly --replay path\flight.xlsx --speed 4`.
+3. **Drone on bench, PROPELLERS REMOVED:** connect the live wrapper and confirm telemetry: `python -m drone_viz.live_fly`.
+4. Real flight only after the existing safety checklist. Space, Esc, and Ctrl+C remain the original kill switch.
+
+## Three common commands
+
+```powershell
+python -m drone_viz.tag .\logs --date 20261120 --hardware-state wheels_v2 --battery-id B1
+python -m drone_viz.report .\logs --png
+python -m drone_viz.live_fly
+```
+
+Run all commands from the repository root with the toolkit venv active. The wrapper deliberately loads the repository's vendored `cflib`, adds `cflib/` only so the unchanged `from getDir import getDir` resolves, and verifies the package path before hardware mode. Do not launch from inside `cflib/`: there, the package itself is not importable in the normal way. Replay and simulation do not import cflib or touch the radio.
+
+## Assumptions and conventions
+
+- Hover is 1 second after the first `hovering` event until the earlier of the next event or 5 seconds after `hovering`, with mean motor duty above 1%.
+- `mean motor duty × loaded pm.vbat` is a **relative energy/power proxy, not watts**. Integration is proxy×seconds, not joules.
+- Battery percentage is shown but flagged unreliable under load. Voltage metrics use motor-on loaded voltage.
+- A missing event/column produces unavailable metrics and warnings instead of guessing.
+- Forward distance uses x displacement; path distance is also reported. Energy per metre uses forward x displacement.
+- Metadata defaults to `other`; tag real runs before cross-session comparisons.
+
+Exact hardware-state keys: `stock_pre_nov9`, `upgraded_no_wheels`, `wheels_v1`, `wheels_v2`, `other`.
+
+## What the plots tell you
+
+- Loaded voltage: battery sag while motors run.
+- Motor duty/headroom: compensation, saturation risk, and how much upward authority remains.
+- Power proxy: whether duty rises roughly as voltage falls; it is not electrical power.
+- Motor spread: persistent asymmetry can indicate wheel/frame alignment or trim issues.
+- Attitude FFT: dominant hover oscillation frequencies worth inspecting in controller tuning.
+- Position/z-range: drift, forward progress, and disagreement between range and state estimate.
+- Rolling study: compares tagged tilt/configurations in full/mid/low loaded-voltage bins and exports the lowest-proxy configuration per bin.
+
+## Safety and limitations
+
+The live UI is read-only: no arm, takeoff, parameter, or motion controls exist. Recorder callbacks perform the original append first, then a non-blocking bounded-queue offer; UI failures are logged and contained. Slow displays drop visualization frames, not flight logging samples. No real Crazyradio or drone was available during development, so hardware connection, radio drop behavior, and warning thresholds require propellers-off validation. Only one process can own the radio.
+
+PNG export uses the small pinned Kaleido helper; interactive HTML is fully self-contained. Plotly and pandas are the only substantial additions beyond repository pins, chosen for readable student code and portable offline reports.
