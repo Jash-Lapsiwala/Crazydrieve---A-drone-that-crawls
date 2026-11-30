@@ -42,7 +42,7 @@ Exact hardware-state keys: `stock_pre_nov9`, `upgraded_no_wheels`, `wheels_v1`, 
 ## What the plots tell you
 
 - Loaded voltage: battery sag while motors run.
-- Motor duty/headroom: compensation, saturation risk, and how much upward authority remains.
+- Motor duty/headroom: each `motor.m1`...`motor.m4` value is independently scaled from the firmware's 0...65535 command to 0...100% duty. This is commanded motor effort, not measured physical thrust. The mean shows compensation/headroom; the separate traces and per-motor metrics expose imbalance.
 - Power proxy: whether duty rises roughly as voltage falls; it is not electrical power.
 - Motor spread: persistent asymmetry can indicate wheel/frame alignment or trim issues.
 - Attitude FFT: dominant hover oscillation frequencies worth inspecting in controller tuning.

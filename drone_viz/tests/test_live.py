@@ -13,7 +13,7 @@ from drone_viz.metrics import compute_metrics
 from drone_viz.synthetic import write_synthetic_flight
 from drone_viz.io.metadata import RunMetadata, save_metadata
 from drone_viz.live_fly import (_configure_gain_source, _controller_value,
-                                _skip_lqr_gains_for_pid)
+                                _load_control, _skip_lqr_gains_for_pid)
 
 class FakeKill:
     def __init__(self): self.reason=None
@@ -40,6 +40,26 @@ def test_portable_lqr_gain_path(tmp_path):
         def load_gains(path): return Path(path).read_text(encoding="utf-8")
     control=Control(); assert _configure_gain_source(control,gains)==gains.resolve()
     assert control.load_gains()=="portable"
+
+def test_original_recorder_saves_raw_motor_commands(tmp_path):
+    """The live wrapper must retain the original one-sheet Excel save path."""
+    from openpyxl import load_workbook
+    control=_load_control(); recorder=control.FlightRecorder()
+    expected={"motor.m1":0,"motor.m2":16384,"motor.m3":32768,"motor.m4":65535}
+    for name in recorder.rows:
+        values=[expected.get(column,1) for column in recorder.columns[name]]
+        recorder.rows[name].append([100,0.1]+values)
+    recorder.events.append([0.1,"hovering"])
+    output=tmp_path/"recorded.xlsx"; recorder.save(output)
+    workbook=load_workbook(output,read_only=True,data_only=True)
+    assert workbook.sheetnames==["Flight"]
+    sheet=workbook["Flight"]
+    headers=[cell.value for cell in next(sheet.iter_rows(min_row=1,max_row=1))]
+    values=[cell.value for cell in next(sheet.iter_rows(min_row=2,max_row=2))]
+    saved=dict(zip(headers,values))
+    assert {key:saved[key] for key in expected}==expected
+    assert saved["event"]=="hovering"
+    workbook.close()
 
 def test_ui_kill_calls_only_original_trigger(monkeypatch):
     monkeypatch.setenv("QT_QPA_PLATFORM","offscreen")

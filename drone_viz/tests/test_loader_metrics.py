@@ -4,6 +4,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from drone_viz import config
 from drone_viz.io import load_flight
 from drone_viz.metrics import compute_metrics, hover_window, saturation_voltage
 from drone_viz.synthetic import synthetic_table, write_synthetic_flight
@@ -39,6 +40,17 @@ def test_hand_computed_metrics(tmp_path):
     m=compute_metrics(load_flight(raw,tmp_path/"out",False))
     assert m["duration_s"]==3; assert m["hover_mean_duty_pct"]==pytest.approx(50); assert m["hover_power_proxy_v_duty"]==pytest.approx(1.5); assert m["voltage_sag_v"]==pytest.approx(1.0)
     assert m["motor_max_spread_pct"]==pytest.approx(0)
+
+def test_each_motor_command_has_its_own_duty_percentage(tmp_path):
+    rows=synthetic_table(sample_hz=10)
+    expected={"motor.m1":25.0,"motor.m2":50.0,"motor.m3":75.0,"motor.m4":100.0}
+    hover=(rows.host_time_s>=3.0)&(rows.host_time_s<7.0)
+    for column,pct in expected.items():
+        rows.loc[hover,column]=config.MOTOR_MAX*pct/100
+    raw=tmp_path/"per_motor.xlsx"; rows.to_excel(raw,sheet_name="Flight",index=False)
+    metrics=compute_metrics(load_flight(raw,tmp_path/"out",False))
+    assert metrics["hover_motor_mean_duty_pct"]==pytest.approx(expected)
+    assert metrics["hover_mean_duty_pct"]==pytest.approx(62.5)
 
 def test_saturation_extrapolation():
     # duty = 2/V, so duty reaches one at 2 V

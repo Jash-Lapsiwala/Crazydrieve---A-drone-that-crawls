@@ -39,7 +39,7 @@ def single_dashboard(raw_path, output_dir=config.DEFAULT_OUTPUT_DIR, png=False) 
     metrics = compute_metrics(flight)
     t = flight.table.copy()
     motors = [c for c in [f"motor.m{i}" for i in range(1,5)] if c in t]
-    for c in motors: t[c + "_pct"] = t[c] / 65535 * 100
+    for c in motors: t[c + "_pct"] = t[c] / config.MOTOR_MAX * 100
     t["mean_duty_pct"] = t[[c+"_pct" for c in motors]].mean(axis=1) if motors else np.nan
     rows = 6
     fig = make_subplots(rows=rows, cols=1, shared_xaxes=True, vertical_spacing=.025,

@@ -14,6 +14,16 @@ def _mean_duty(table: pd.DataFrame) -> pd.Series:
     return table[available].mean(axis=1) / config.MOTOR_MAX if available else pd.Series(np.nan, index=table.index)
 
 
+def _per_motor_duty_pct(table: pd.DataFrame) -> pd.DataFrame:
+    """Convert each firmware motor command independently to duty percent.
+
+    ``motor.m*`` is a 0..65535 command, not a measured thrust signal. Keeping
+    the four columns separate is important for alignment/imbalance diagnosis.
+    """
+    available = [c for c in MOTORS if c in table]
+    return table[available].apply(pd.to_numeric, errors="coerce") / config.MOTOR_MAX * 100
+
+
 def hover_window(flight: FlightData) -> pd.DataFrame:
     events = flight.events
     found = events[events["label"].str.match(r"hovering", case=False, na=False)]
@@ -85,6 +95,18 @@ def compute_metrics(flight: FlightData) -> dict:
         "integrated_energy_proxy_v_duty_s": proxy_integral,
         "battery_level_pct_unreliable_under_load": float(motors_on["pm.batteryLevel"].mean()) if "pm.batteryLevel" in motors_on and not motors_on.empty else None,
         "quality_flags": sorted(set(flags)),
+    }
+    motor_pct = _per_motor_duty_pct(t)
+    hover_motor_pct = _per_motor_duty_pct(hover)
+    result["motor_mean_duty_pct"] = {
+        c: float(motor_pct[c].mean()) for c in motor_pct if motor_pct[c].notna().any()
+    }
+    result["motor_peak_duty_pct"] = {
+        c: float(motor_pct[c].max()) for c in motor_pct if motor_pct[c].notna().any()
+    }
+    result["hover_motor_mean_duty_pct"] = {
+        c: float(hover_motor_pct[c].mean())
+        for c in hover_motor_pct if hover_motor_pct[c].notna().any()
     }
     first_motor_time = float(motors_on.host_time_s.iloc[0]) if not motors_on.empty else math.inf
     pre = t[(t.host_time_s < first_motor_time) & (t.mean_duty <= config.MOTORS_ON_DUTY)]
