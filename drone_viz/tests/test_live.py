@@ -13,11 +13,15 @@ from drone_viz.metrics import compute_metrics
 from drone_viz.synthetic import write_synthetic_flight
 from drone_viz.io.metadata import RunMetadata, save_metadata
 from drone_viz.live_fly import (_configure_gain_source, _controller_value,
-                                _load_control, _skip_lqr_gains_for_pid)
+                                _hardware, _load_control, _run_original_once,
+                                _skip_lqr_gains_for_pid)
 
 class FakeKill:
-    def __init__(self): self.reason=None
+    def __init__(self):
+        import threading
+        self.reason=None; self.triggered=threading.Event(); self.busy=threading.Event()
     def trigger(self,reason): self.reason=reason
+    def reset(self): self.triggered.clear()
 
 def test_queue_overflow_never_blocks():
     stream=BoundedStream(maxsize=1)
@@ -60,6 +64,45 @@ def test_original_recorder_saves_raw_motor_commands(tmp_path):
     assert {key:saved[key] for key in expected}==expected
     assert saved["event"]=="hovering"
     workbook.close()
+
+def test_run_once_calls_original_main_and_clears_busy():
+    calls=[]
+    control=type("Control",(),{
+        "check_uri":staticmethod(lambda: calls.append("scan")),
+        "main":staticmethod(lambda kill: calls.append("main")),
+    })()
+    kill=FakeKill(); _run_original_once(control,kill)
+    assert calls==["scan","main"]
+    assert not kill.busy.is_set()
+
+def test_hardware_one_shot_tees_original_recorder_path(tmp_path):
+    class Recorder:
+        def __init__(self): self.t0=0
+        def _make_callback(self,name):
+            return lambda timestamp,data,logconf: None
+        def mark(self,label): pass
+    calls=[]
+    class Control:
+        FlightRecorder=Recorder
+        CLOCK_GROUP="Pose"
+        @staticmethod
+        def load_gains(path): return Path(path).read_text(encoding="utf-8")
+        @staticmethod
+        def check_uri(): calls.append("scan")
+        @staticmethod
+        def main(kill):
+            calls.append("original-main")
+            recorder=Control.FlightRecorder()
+            recorder._make_callback("Pose")(100,{"motor.m1":65535},None)
+            recorder.mark("hovering")
+    gains=tmp_path/"K.csv"; gains.write_text("gains",encoding="utf-8")
+    stream=BoundedStream(maxsize=10); kill=FakeKill()
+    _hardware(stream,control=Control,kill=kill,gains_path=gains,run_once=True)
+    messages=[]
+    while not stream.queue.empty(): messages.append(stream.queue.get_nowait())
+    assert calls==["scan","original-main"]
+    assert [message["kind"] for message in messages]==["sample","event","end"]
+    assert messages[0]["data"]["motor.m1"]==65535
 
 def test_ui_kill_calls_only_original_trigger(monkeypatch):
     monkeypatch.setenv("QT_QPA_PLATFORM","offscreen")

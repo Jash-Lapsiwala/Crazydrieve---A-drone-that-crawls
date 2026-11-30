@@ -48,7 +48,24 @@ def _load_control():
     return control
 
 
-def _hardware(stream, use_pid=False, control=None, kill=None, gains_path=None):
+def _run_original_once(control, kill):
+    """Run exactly one iteration of the original guarded flight loop."""
+    control.check_uri()
+    kill.reset()
+    kill.busy.set()
+    try:
+        control.main(kill)
+    except Exception:
+        if kill.triggered.is_set():
+            LOG.warning("Flight aborted by the kill switch")
+        else:
+            LOG.exception("Original scripted flight failed")
+    finally:
+        kill.busy.clear()
+
+
+def _hardware(stream, use_pid=False, control=None, kill=None, gains_path=None,
+              run_once=False):
     control=control or _load_control()
     if use_pid:
         # The original script loads a machine-specific K.csv even though PID
@@ -84,7 +101,13 @@ def _hardware(stream, use_pid=False, control=None, kill=None, gains_path=None):
                 try: stream.offer({"kind":"event","time_s":time.time()-self.t0,"label":label})
                 except Exception: LOG.exception("Live event tee failed")
     control.FlightRecorder=LiveFlightRecorder
-    control.fly_loop(kill)
+    try:
+        if run_once:
+            _run_original_once(control,kill)
+        else:
+            control.fly_loop(kill)
+    finally:
+        stream.offer({"kind":"end"})
 
 
 def main(argv=None):
@@ -95,6 +118,7 @@ def main(argv=None):
     p.add_argument("--history-count",type=int,default=5)
     p.add_argument("--pid",action="store_true",help="Run the original route but force lqr.use=0")
     p.add_argument("--lqr-gains",type=Path,help="Portable K.csv path for LQR mode")
+    p.add_argument("--run-once",action="store_true",help="After terminal confirmation, run cflib_control.main() exactly once")
     p.add_argument("--ui-kill",action="store_true",help="Show a UI button that only triggers the original kill switch")
     a=p.parse_args(argv); logging.basicConfig(level=logging.INFO); stream=BoundedStream()
     kill=None
@@ -107,7 +131,15 @@ def main(argv=None):
         control.crtp.init_drivers()
         kill=control.KillSwitch()
         kill.install()
-        producer=threading.Thread(target=_hardware,args=(stream,a.pid,control,kill,a.lqr_gains),daemon=False)
+        if a.run_once:
+            try:
+                input("PROPELLERS CLEAR. Press Enter to open the monitor and run the original scripted route (Ctrl+C cancels)... ")
+            except (EOFError,KeyboardInterrupt):
+                print("Cancelled before flight.")
+                return 1
+        producer=threading.Thread(target=_hardware,
+                                  args=(stream,a.pid,control,kill,a.lqr_gains,a.run_once),
+                                  daemon=False)
     if a.headless:
         if not (a.replay or a.simulate):
             p.error("--headless is only supported with --replay or --simulate")

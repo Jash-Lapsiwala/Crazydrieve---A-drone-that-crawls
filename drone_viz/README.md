@@ -23,6 +23,8 @@ To show the last five tagged hover points for the same hardware in a read-only s
 
 The optional emergency UI button is off by default. Add `--ui-kill` to show a large red button that only calls the original `KillSwitch.trigger()` path. After using it, power-cycle the Crazyflie before another flight.
 
+For a single flight-day run, use `python -m drone_viz.live_fly --pid --ui-kill --run-once`. The terminal asks for confirmation before the UI opens, then the worker calls the existing `cflib_control.main(kill)` exactly once. It does not contain a second flight route. Without `--run-once`, the unchanged `fly_loop` terminal prompt remains available for repeated runs.
+
 The wrapper avoids the author-specific absolute gain path without editing `getDir.py`. LQR mode defaults to `Quadcopter_Simulation_WSK\K.csv`; use `--lqr-gains PATH` to select another file. PID mode skips the unused LQR gain load entirely.
 
 On Windows, the unchanged vendored Crazyradio driver requires Zadig's
