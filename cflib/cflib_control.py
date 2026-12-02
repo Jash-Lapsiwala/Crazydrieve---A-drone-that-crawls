@@ -10,13 +10,14 @@ from statistics import median
 
 from openpyxl import Workbook
 
-from getDir import getDir
+# from getDir import getDir
 
 import cflib.crtp as crtp
 from cflib.crazyflie import Crazyflie
 from cflib.crazyflie.log import LogConfig
 from cflib.crazyflie.syncCrazyflie import SyncCrazyflie
 from cflib.positioning.motion_commander import MotionCommander 
+from cflib.crazyflie.commander import Commander 
 
 URI = "radio://0/80/2M"
 
@@ -26,20 +27,20 @@ PRINT_ZRANGE = False        # print every raw zrange reading to the terminal
 FORWARD_M = 2.5             # distance of the forward leg in meters
 
 # LQR gain matrix K #####################################################################################################
-K_FILE = getDir()
+#K_FILE = getDir()
 
-def load_gains(path=K_FILE):
-    with open(path) as f:
-        K = [[float(v) for v in row] for row in csv.reader(f)]
-    assert len(K) == 4 and all(len(r) == 12 for r in K), "K must be 4x12"
-    return K
+# def load_gains(path=K_FILE):
+#     with open(path) as f:
+#         K = [[float(v) for v in row] for row in csv.reader(f)]
+#     assert len(K) == 4 and all(len(r) == 12 for r in K), "K must be 4x12"
+#     return K
 
-def send_lqr_gains(scf, K):
-    for i in range(4):
-        for j in range(12):
-            scf.cf.param.set_value(f"lqrK.k{i}_{j}", str(K[i][j]))
-    time.sleep(1.0)   # let the writes reach the drone
-    print(f"Sent LQR gains: kZ={K[0][2]:.4g}  kPhi={K[1][5]:.4g}")
+# def send_lqr_gains(scf, K):
+#     for i in range(4):
+#         for j in range(12):
+#             scf.cf.param.set_value(f"lqrK.k{i}_{j}", str(K[i][j]))
+#     time.sleep(1.0)   # let the writes reach the drone
+#     print(f"Sent LQR gains: kZ={K[0][2]:.4g}  kPhi={K[1][5]:.4g}")
     
 #########################################################################################################################
 
@@ -362,6 +363,10 @@ def latest_x(recorder):
     rows = recorder.rows["Pose"]
     return rows[-1][2] if rows else None
 
+def latest_pitch(recorder):
+    rows = recorder.rows["Pose"]
+    return rows[-1][6] if rows else None 
+
 
 def make_step_callback(mc, recorder, kill):
     detector = LocalMinDetector(MIN_PROMINENCE_M)
@@ -416,69 +421,98 @@ def main(kill):
             scf.cf.param.set_value("rangeFusion.enable", 1)
 
             # Enable lqr flight controller with 1, disable with 0
-            scf.cf.param.set_value("lqr.use", "1")
+            # scf.cf.param.set_value("lqr.use", "1")
 
             # Enable angle based kill switch with 1, disable with 0
             scf.cf.param.set_value("supervisor.tmblChckEn", 0)
 
             # LQR gains and trims
-            send_lqr_gains(scf, load_gains())
-            scf.cf.param.set_value("lqr.trimRoll", "-0.5")
-            scf.cf.param.set_value("lqr.trimPitch", "-0.1")
-            scf.cf.param.set_value("lqr.fHover", "0.65")
+            # send_lqr_gains(scf, load_gains())
+            # scf.cf.param.set_value("lqr.trimRoll", "-0.5")
+            # scf.cf.param.set_value("lqr.trimPitch", "-0.1")
+            # scf.cf.param.set_value("lqr.fHover", "0.65")
 
             try:
-                # Create the commander first so the kill switch can reach it
-                # even while take-off (which blocks for several seconds) is running.
-                mc = MotionCommander(scf, default_height=1)
-                kill.arm(scf.cf, mc, recorder)
+                # -------------------- Flying to table -----------------------------
+                # mc = MotionCommander(scf, default_height=1)
+                # kill.arm(scf.cf, mc, recorder)
 
-                recorder.mark("takeoff")
-                kill.check()
-                with mc:
-                    recorder.mark("hovering")
+                # recorder.mark("takeoff")
+                # kill.check()
+                # with mc:
+                #     recorder.mark("hovering")
 
-                    try:
-                        kill.sleep(5.0)
+                #     try:
+                #         kill.sleep(5.0)
 
+                #         # start moving forward
+                #         recorder.mark("Moving Forward")
+                #         xref = latest_x(recorder)
+                #         mc.start_forward()
 
-                        # start moving forward
-                        recorder.mark("Moving Forward")
-                        xref = latest_x(recorder)
-                        mc.start_forward()
+                #         # go half the distance
+                #         while((latest_x(recorder)-xref) < FORWARD_M * (0.5)):
+                #             kill.sleep(0.01)
 
-                        # go half the distance
-                        while((latest_x(recorder)-xref) < FORWARD_M * (0.5)):
-                            kill.sleep(0.01)
-
-                        # disable range fusion
-                        recorder.mark("Disable RangerDeck")
-                        scf.cf.param.set_value("rangeFusion.enable", 0)
+                #         # disable range fusion
+                #         recorder.mark("Disable RangerDeck")
+                #         scf.cf.param.set_value("rangeFusion.enable", 0)
                         
-                        # go a quarter of the distance
-                        while((latest_x(recorder)-xref) < FORWARD_M * (0.85)):
-                            kill.sleep(0.01)
+                #         # go a quarter of the distance
+                #         while((latest_x(recorder)-xref) < FORWARD_M * (0.85)):
+                #             kill.sleep(0.01)
                         
-                        # enable range fusion
-                        z = latest_range_m(recorder)
-                        if z is not None:
-                            recorder.mark("Enable RangerDeck")
-                            scf.cf.param.set_value("rangeFusion.enable", 1)
-                            mc.adjust_height(z)
+                #         # enable range fusion
+                #         z = latest_range_m(recorder)
+                #         if z is not None:
+                #             recorder.mark("Enable RangerDeck")
+                #             scf.cf.param.set_value("rangeFusion.enable", 1)
+                #             mc.adjust_height(z)
                         
-                        # go the rest of the distance
-                        while((latest_x(recorder)-xref) < FORWARD_M):
-                            kill.sleep(0.01)
-                        mc.stop()
+                #         # go the rest of the distance
+                #         while((latest_x(recorder)-xref) < FORWARD_M):
+                #             kill.sleep(0.01)
+                #         mc.stop()
 
-                        kill.sleep(5.0)
-                    finally:
-                        recorder.mark("aborted" if kill.triggered.is_set() else "landing")
+                #         kill.sleep(5.0)
+                #     finally:
+                #         recorder.mark("aborted" if kill.triggered.is_set() else "landing")
+                # recorder.mark("landed")
+                # -------------------- Flying to table -----------------------------
 
-                recorder.mark("landed")
+                # kill.sleep(5.0)
+
+                # -------------------- Transition to Rolling -----------------------------
+                c = scf.cf.commander
+                c.send_setpoint(0, 0, 0, 0)
+
+                recorder.mark("rolling")
+                scf.cf.param.set_value("pdMode.rolling", "0")
+                scf.cf.param.set_value("pdMode.rolling_transition", 1)
+                kill.sleep(0.5)
+                while(abs(latest_pitch(recorder)) <= 65):
+                    # Sends setpoint: roll(angle), pitch(angle), yawrate(anglular velocity), thrust(10001-60000)
+                    c.send_setpoint(0, 85, 0, 60000)
+                    kill.sleep(0.01)
+                scf.cf.param.set_value("pdMode.rolling_transition", 0)
+                # scf.cf.param.set_value("pdMode.rolling", "0")
+                recorder.mark("done rolling")
+                # -------------------- Transition to Rolling -----------------------------
+
+                
+                # -------------------- Rolling Control -----------------------------
+                # converts power distribution to rolling (Pitch and thrust only)
+                #scf.cf.set_param(scf, "pdMode.rolling", 1)
+
+                # Switch to rolling controller
+
+                # -------------------- Rolling Control -----------------------------
+
+                # -------------------- Tumbling Transition -----------------------------
+                
             finally:
                 # re-enable angle based kill switch for future runs
-                scf.cf.set_param(scf, "supervisor.tmblChckEn", 1)
+                scf.cf.param.set_value("supervisor.tmblChckEn", 1)
                 scf.cf.param.set_value("rangeFusion.enable", 1)
                 kill.disarm()
                 recorder.stop()

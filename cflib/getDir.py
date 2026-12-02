@@ -1,2 +1,2 @@
 def getDir():
-    return "C:\\Users\\lapsi\\Documents\\Work\\Assignments\\24-774\\Project\\MATLAB\\Quadcopter_Simulation_WSK\\K.csv"
+    return r"C:\Users\natha\crazydrieve_github\Crazydrieve---A-drone-that-crawls\Quadcopter_Simulation_WSK\K.csv"
