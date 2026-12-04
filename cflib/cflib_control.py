@@ -485,17 +485,28 @@ def main(kill):
                 # -------------------- Transition to Rolling -----------------------------
                 c = scf.cf.commander
                 c.send_setpoint(0, 0, 0, 0)
-
-                recorder.mark("rolling")
-                scf.cf.param.set_value("pdMode.rolling", "0")
-                scf.cf.param.set_value("pdMode.rolling_transition", 1)
+                scf.cf.param.set_value("pdMode.rolling", 0)
+                scf.cf.param.set_value("pdMode.rolling_transition", 0)
                 kill.sleep(0.5)
-                while(abs(latest_pitch(recorder)) <= 65):
+
+                # Transition test
+                recorder.mark("Transitioning")
+                scf.cf.param.set_value("pdMode.rolling_transition", 1)
+                while(abs(latest_pitch(recorder)) <= 30):
                     # Sends setpoint: roll(angle), pitch(angle), yawrate(anglular velocity), thrust(10001-60000)
-                    c.send_setpoint(0, 85, 0, 60000)
+                    c.send_setpoint(0, 65, 0, 50000)
                     kill.sleep(0.01)
                 scf.cf.param.set_value("pdMode.rolling_transition", 0)
-                # scf.cf.param.set_value("pdMode.rolling", "0")
+
+                # Rolling test
+                recorder.mark("Rolling")
+                scf.cf.param.set_value("pdMode.rolling", 1)
+                num = 0
+                while(num < 1000):
+                    c.send_setpoint(0, 65, 0, 40000)
+                    kill.sleep(0.01)
+                    num += 1
+                scf.cf.param.set_value("pdMode.rolling", 0)
                 recorder.mark("done rolling")
                 # -------------------- Transition to Rolling -----------------------------
 
