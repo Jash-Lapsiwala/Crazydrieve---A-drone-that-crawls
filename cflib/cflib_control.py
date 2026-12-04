@@ -499,9 +499,9 @@ def main(kill):
                 # Transition test
                 recorder.mark("Transitioning")
                 scf.cf.param.set_value("pdMode.rolling_transition", 1)
-                while(abs(latest_pitch(recorder) or 0.0) <= 30):
+                while(abs(latest_pitch(recorder) or 0.0) <= 15):
                     # Sends setpoint: roll(angle), pitch(angle), yawrate(anglular velocity), thrust(10001-60000)
-                    c.send_setpoint(0, 65, 0, 50000)
+                    c.send_setpoint(0, 45, 0, 42000)
                     kill.sleep(0.01)
 
                 # Rolling test (enable rolling before clearing transition so legacy mode never fires in between)
