@@ -127,6 +127,21 @@ def test_ui_kill_calls_only_original_trigger(monkeypatch):
     assert kill.reason=="UI KILL button"
     window.close()
 
+def test_ui_space_and_escape_call_original_kill_trigger(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM","offscreen")
+    from PyQt6 import QtGui, QtWidgets
+    from drone_viz.live.ui import LiveWindow
+    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    kill=FakeKill(); window=LiveWindow(BoundedStream(),kill=kill)
+    shortcuts={shortcut.key().toString():shortcut
+               for shortcut in window.findChildren(QtGui.QShortcut)}
+    assert {"Space","Esc"} <= shortcuts.keys()
+    shortcuts["Space"].activated.emit()
+    assert kill.reason=="UI Space key"
+    shortcuts["Esc"].activated.emit()
+    assert kill.reason=="UI Esc key"
+    window.close()
+
 def test_ui_log_shows_recorder_states_and_wrapper_status(monkeypatch):
     monkeypatch.setenv("QT_QPA_PLATFORM","offscreen")
     from PyQt6 import QtWidgets

@@ -3,7 +3,7 @@ import logging
 import queue
 from collections import deque
 import numpy as np
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 import pyqtgraph as pg
 
 from drone_viz import config
@@ -34,8 +34,15 @@ class LiveWindow(QtWidgets.QMainWindow):
             button=QtWidgets.QPushButton("KILL MOTORS - EMERGENCY ONLY")
             button.setObjectName("killButton")
             button.setStyleSheet("QPushButton {background:#b00020;color:white;font-weight:bold;font-size:18px;padding:12px}")
-            button.clicked.connect(lambda: self._safe_kill(kill))
+            button.clicked.connect(lambda: self._safe_kill(kill,"UI KILL button"))
             layout.addWidget(button)
+            self.kill_shortcuts=[]
+            for key,reason in (("Space","UI Space key"),("Esc","UI Esc key")):
+                shortcut=QtGui.QShortcut(QtGui.QKeySequence(key),self)
+                shortcut.setContext(QtCore.Qt.ShortcutContext.WindowShortcut)
+                shortcut.activated.connect(
+                    lambda reason=reason: self._safe_kill(kill,reason))
+                self.kill_shortcuts.append(shortcut)
         self.grid=pg.GraphicsLayoutWidget(); layout.addWidget(self.grid)
         titles=("Loaded voltage / power proxy","Motor duty (%)","Attitude (deg)","Position / z-range (m)")
         positions=((0,0),(0,1),(1,0),(1,1))
@@ -72,9 +79,9 @@ class LiveWindow(QtWidgets.QMainWindow):
         try: self._update()
         except Exception: LOG.exception("Live UI update failed; flight/logging thread is unaffected")
 
-    def _safe_kill(self, kill):
+    def _safe_kill(self, kill, reason="UI KILL button"):
         try:
-            kill.trigger("UI KILL button")
+            kill.trigger(reason)
             self.status.setText("KILL SWITCH TRIGGERED FROM UI")
         except Exception:
             LOG.exception("UI kill request failed")
