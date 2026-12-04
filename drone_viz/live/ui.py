@@ -48,16 +48,32 @@ class LiveWindow(QtWidgets.QMainWindow):
         positions=((0,0),(0,1),(1,0),(1,1))
         self.plots=[self.grid.addPlot(row=row,col=col,title=title)
                     for title,(row,col) in zip(titles,positions)]
+        self.legends=[plot.addLegend(offset=(10,10)) for plot in self.plots]
         for plot in self.plots: plot.setLabel("bottom", "Flight time", units="s")
         self.plots[0].setLabel("left", "Voltage / proxy", units="V")
         self.plots[1].setLabel("left", "Motor duty", units="%")
         self.plots[2].setLabel("left", "Attitude", units="deg")
         self.plots[3].setLabel("left", "Position / range", units="m")
         self.curves=[]
-        self.curves.append([self.plots[0].plot(pen=pg.mkPen("#0072B2",width=2),name="voltage"),self.plots[0].plot(pen=pg.mkPen("#E69F00",width=2),name="proxy")])
-        self.curves.append([self.plots[1].plot(pen=pg.mkPen(c,width=1)) for c in ("#0072B2","#E69F00","#009E73","#CC79A7","#000000")]); self.plots[1].addLine(y=100,pen=pg.mkPen("#D55E00",style=QtCore.Qt.PenStyle.DashLine))
-        self.curves.append([self.plots[2].plot(pen=pg.mkPen(c)) for c in ("#0072B2","#E69F00","#009E73")])
-        self.curves.append([self.plots[3].plot(pen=pg.mkPen(c)) for c in ("#0072B2","#E69F00","#009E73","#000000")])
+        self.curves.append([
+            self.plots[0].plot(pen=pg.mkPen("#0072B2",width=2),name="Loaded voltage"),
+            self.plots[0].plot(pen=pg.mkPen("#E69F00",width=2),name="Power proxy (not W)")])
+        motor_colors=("#0072B2","#E69F00","#009E73","#CC79A7","#000000")
+        motor_names=("M1","M2","M3","M4","Mean duty")
+        self.curves.append([
+            self.plots[1].plot(pen=pg.mkPen(color,width=1),name=name)
+            for color,name in zip(motor_colors,motor_names)])
+        saturation_line=self.plots[1].addLine(
+            y=100,pen=pg.mkPen("#D55E00",style=QtCore.Qt.PenStyle.DashLine))
+        self.legends[1].addItem(saturation_line,"100% limit")
+        self.curves.append([
+            self.plots[2].plot(pen=pg.mkPen(color),name=name)
+            for color,name in zip(("#0072B2","#E69F00","#009E73"),
+                                  ("Roll","Pitch","Yaw"))])
+        self.curves.append([
+            self.plots[3].plot(pen=pg.mkPen(color),name=name)
+            for color,name in zip(("#0072B2","#E69F00","#009E73","#000000"),
+                                  ("X","Y","Estimated Z","Z-range"))])
         self.timer=QtCore.QTimer(self); self.timer.timeout.connect(self._safe_update); self.timer.start(50); self.resize(1100,850)
         self.history_plot=None; self.current_point=None
         if history:
