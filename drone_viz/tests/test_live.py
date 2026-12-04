@@ -154,7 +154,9 @@ def test_run_end_does_not_close_ui(monkeypatch):
     window.show()
     window._update()
     assert window.isVisible()
+    assert "Run complete - monitor remains open" in window.status.text()
     assert "Ctrl+C in terminal to close" in window.status.text()
+    assert "Flight worker finished" in window.flight_log.toPlainText()
     window.close()
 
 def test_live_assembler_carries_blocks_forward_on_pose():

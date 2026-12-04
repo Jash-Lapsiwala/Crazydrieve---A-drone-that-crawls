@@ -94,8 +94,8 @@ class LiveWindow(QtWidgets.QMainWindow):
             try: msg=self.stream.queue.get_nowait()
             except queue.Empty: break
             if msg.get("kind")=="end":
-                self._append_flight_log({"kind":"log","message":"Script complete; original recorder save path has returned."})
-                self.status.setText("Script complete - flight data saved | Ctrl+C in terminal to close")
+                self._append_flight_log({"kind":"log","message":"Flight worker finished; review the log and terminal for the final outcome."})
+                self.status.setText("Run complete - monitor remains open | Ctrl+C in terminal to close")
             elif msg.get("kind")=="event":
                 self.phase=msg["label"]
                 self._append_flight_log(msg)
