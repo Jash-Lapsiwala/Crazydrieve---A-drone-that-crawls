@@ -47,6 +47,8 @@
 #endif
 
 static uint32_t idleThrust = DEFAULT_IDLE_THRUST;
+static uint8_t rolling = 0;
+static uint8_t rolling_transition = 0;
 
 int powerDistributionMotorType(uint32_t id)
 {
@@ -90,6 +92,30 @@ static void powerDistributionLegacy(const control_t *control, motors_thrust_unca
   motorThrustUncapped->motors.m2 = control->thrust - r - p - control->yaw;
   motorThrustUncapped->motors.m3 = control->thrust + r - p + control->yaw;
   motorThrustUncapped->motors.m4 = control->thrust + r + p - control->yaw;
+}
+
+static void powerDistributionLegacyRolling(const control_t *control, motors_thrust_uncapped_t* motorThrustUncapped)
+{
+  //int16_t r = control->roll / 2.0f;
+  int16_t p = control->pitch / 2.0f;
+
+  float scale = 0.8;
+
+  motorThrustUncapped->motors.m1 = control->thrust + p;
+  motorThrustUncapped->motors.m2 = (control->thrust - p)*scale;
+  motorThrustUncapped->motors.m3 = (control->thrust - p)*scale;
+  motorThrustUncapped->motors.m4 = control->thrust + p;
+}
+
+static void powerDistributionLegacyRollingTransition(const control_t *control, motors_thrust_uncapped_t* motorThrustUncapped)
+{
+  //int16_t r = control->roll / 2.0f;
+  int16_t p = control->pitch / 2.0f;
+
+  motorThrustUncapped->motors.m1 = 0;
+  motorThrustUncapped->motors.m2 = control->thrust - p;
+  motorThrustUncapped->motors.m3 = control->thrust - p;
+  motorThrustUncapped->motors.m4 = 0;
 }
 
 static void powerDistributionForceTorque(const control_t *control, motors_thrust_uncapped_t* motorThrustUncapped) {
@@ -141,9 +167,20 @@ static void powerDistributionForce(const control_t *control, motors_thrust_uncap
 
 void powerDistribution(const control_t *control, motors_thrust_uncapped_t* motorThrustUncapped)
 {
+  
   switch (control->controlMode) {
     case controlModeLegacy:
-      powerDistributionLegacy(control, motorThrustUncapped);
+      if(rolling == 1){
+        powerDistributionLegacyRolling(control, motorThrustUncapped);
+        
+      }
+      else if(rolling_transition == 1){
+        powerDistributionLegacyRollingTransition(control, motorThrustUncapped);
+        
+      }
+      else{
+        powerDistributionLegacy(control, motorThrustUncapped);
+      }
       break;
     case controlModeForceTorque:
       powerDistributionForceTorque(control, motorThrustUncapped);
@@ -215,3 +252,8 @@ PARAM_GROUP_START(powerDist)
  */
 PARAM_ADD_CORE(PARAM_UINT32 | PARAM_PERSISTENT, idleThrust, &idleThrust)
 PARAM_GROUP_STOP(powerDist)
+
+PARAM_GROUP_START(pdMode)
+PARAM_ADD(PARAM_UINT8, rolling, &rolling)
+PARAM_ADD(PARAM_UINT8, rolling_transition, &rolling_transition)
+PARAM_GROUP_STOP(pdMode)
