@@ -87,8 +87,9 @@ python -m drone_viz.live_fly --pid --ui-kill
 ```
 
 The terminal asks for Enter before every run. Prefer `--run-once` for documented
-experiments because it reduces accidental repeats and closes the monitor after
-the workbook is saved.
+experiments because it reduces accidental repeats. After the workbook is saved,
+the monitor stays open so you can inspect the final traces and recorder log.
+Press Ctrl+C in the terminal to close it.
 
 ## Running different scripted flight paths
 
@@ -173,6 +174,8 @@ Exact hardware-state keys: `stock_pre_nov9`, `upgraded_no_wheels`, `wheels_v1`, 
 
 ## Safety and limitations
 
-The live UI has no arm, takeoff, parameter, or motion controls. Its optional kill button is the only control and only calls the original `KillSwitch.trigger()` path. Recorder callbacks perform the original append first, then a non-blocking bounded-queue offer; UI failures are logged and contained. Slow displays drop visualization frames, not flight logging samples. Crazyradio discovery, cfclient telemetry, PID runtime selection, kill handling, workbook saving, and complete scripted flights were verified on Windows hardware. Only one process can own the radio; close cfclient before the wrapper. Hardware testing observed high motor duty and individual saturation, so inspect propulsion, alignment, battery condition, and headroom before further flight work.
+The live UI has no arm, takeoff, parameter, or motion controls. Its optional kill button is the only control and only calls the original `KillSwitch.trigger()` path. The read-only **Recorder states / terminal mirror** at the top shows the same timestamped states produced by `FlightRecorder.mark()` plus a few wrapper lifecycle messages (scan, controller selection, route start, completion, or failure). It deliberately does not redirect global terminal output: the original terminal remains authoritative and usable for its prompts and kill keys.
+
+Recorder callbacks perform the original append first, then a non-blocking bounded-queue offer; UI failures are logged and contained. Slow displays drop visualization frames or log lines, not flight logging samples. Crazyradio discovery, cfclient telemetry, PID runtime selection, kill handling, workbook saving, and complete scripted flights were verified on Windows hardware. Only one process can own the radio; close cfclient before the wrapper. Hardware testing observed high motor duty and individual saturation, so inspect propulsion, alignment, battery condition, and headroom before further flight work.
 
 PNG export uses the pinned Kaleido helper and a local Chrome installation; interactive HTML is fully self-contained and does not need Chrome. Plotly and pandas are the only substantial additions beyond repository pins, chosen for readable student code and portable offline reports.
