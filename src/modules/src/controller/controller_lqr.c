@@ -13,6 +13,7 @@
 #include "stabilizer_types.h"
 #include "attitude_controller.h"     // ATTITUDE_RATE
 #include "controller_lqr.h"
+#include "sysid.h"
 
 #include "log.h"
 #include "param.h"
@@ -66,6 +67,20 @@ void controllerLqrReset(const state_t *state)
   attitudeDesired.yaw = state->attitude.yaw;
 }
 // --------------------------------------
+
+void lqrWrenchToCounts(float thrustFrac, const float W[4], float u[4]) {
+  const float c = 65535.0f / S;
+  u[0] = thrustFrac * 65535.0f + 0.25f * W[0] * c;
+  u[1] =  2.0f * 0.25f * W[1] / ARM * c;
+  u[2] = -2.0f * 0.25f * W[2] / ARM * c;
+  u[3] = -0.25f * W[3] / KQ * c;
+}
+
+void lqrCountsToTorque(float roll, float pitch, float *tx, float *ty) {
+  const float c = 65535.0f / S;
+  *tx =  roll  * ARM / (2.0f * 0.25f * c);
+  *ty = -pitch * ARM / (2.0f * 0.25f * c);
+}
 
 void controllerLqr(control_t *control, const setpoint_t *setpoint,
                    const sensorData_t *sensors, const state_t *state,
@@ -143,6 +158,8 @@ void controllerLqr(control_t *control, const setpoint_t *setpoint,
       }
       V[i] = -sum;
     }
+
+    sysidAddTorque(V);
 
     // ---- N, N*m -> legacy counts (65535 counts = S newtons per motor) ----
     // Chosen so powerDistributionLegacy() gives each motor the force the LQR wants.
