@@ -38,7 +38,9 @@ class LiveWindow(QtWidgets.QMainWindow):
             layout.addWidget(button)
         self.grid=pg.GraphicsLayoutWidget(); layout.addWidget(self.grid)
         titles=("Loaded voltage / power proxy","Motor duty (%)","Attitude (deg)","Position / z-range (m)")
-        self.plots=[self.grid.addPlot(row=i,col=0,title=title) for i,title in enumerate(titles)]
+        positions=((0,0),(0,1),(1,0),(1,1))
+        self.plots=[self.grid.addPlot(row=row,col=col,title=title)
+                    for title,(row,col) in zip(titles,positions)]
         for plot in self.plots: plot.setLabel("bottom", "Flight time", units="s")
         self.plots[0].setLabel("left", "Voltage / proxy", units="V")
         self.plots[1].setLabel("left", "Motor duty", units="%")
