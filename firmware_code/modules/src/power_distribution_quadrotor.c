@@ -49,6 +49,10 @@
 static uint32_t idleThrust = DEFAULT_IDLE_THRUST;
 static uint8_t rolling = 0;
 static uint8_t rolling_transition = 0;
+static float rollingScale = 0.8f;
+static float transRollGain = 0.5f;
+static float rollGain = 0.5f;
+static float yawGain = 0.5f;
 
 int powerDistributionMotorType(uint32_t id)
 {
@@ -96,25 +100,24 @@ static void powerDistributionLegacy(const control_t *control, motors_thrust_unca
 
 static void powerDistributionLegacyRolling(const control_t *control, motors_thrust_uncapped_t* motorThrustUncapped)
 {
-  //int16_t r = control->roll / 2.0f;
+  int16_t r = (int16_t)((control->roll / 2.0f) * rollGain);
   int16_t p = control->pitch / 2.0f;
+  int16_t y = (int16_t)(control->yaw * yawGain);
 
-  float scale = 0.8;
-
-  motorThrustUncapped->motors.m1 = control->thrust + p;
-  motorThrustUncapped->motors.m2 = (control->thrust - p)*scale;
-  motorThrustUncapped->motors.m3 = (control->thrust - p)*scale;
-  motorThrustUncapped->motors.m4 = control->thrust + p;
+  motorThrustUncapped->motors.m1 = control->thrust - r + p + y;
+  motorThrustUncapped->motors.m2 = (control->thrust - r - p - y) * rollingScale;
+  motorThrustUncapped->motors.m3 = (control->thrust + r - p + y) * rollingScale;
+  motorThrustUncapped->motors.m4 = control->thrust + r + p - y;
 }
 
 static void powerDistributionLegacyRollingTransition(const control_t *control, motors_thrust_uncapped_t* motorThrustUncapped)
 {
-  //int16_t r = control->roll / 2.0f;
+  int16_t r = (int16_t)((control->roll / 2.0f) * transRollGain);
   int16_t p = control->pitch / 2.0f;
 
   motorThrustUncapped->motors.m1 = 0;
-  motorThrustUncapped->motors.m2 = control->thrust - p;
-  motorThrustUncapped->motors.m3 = control->thrust - p;
+  motorThrustUncapped->motors.m2 = control->thrust - r - p;
+  motorThrustUncapped->motors.m3 = control->thrust + r - p;
   motorThrustUncapped->motors.m4 = 0;
 }
 
@@ -239,6 +242,16 @@ float powerDistributionGetMaxThrust() {
   return STABILIZER_NR_OF_MOTORS * THRUST_MAX;
 }
 
+bool powerDistributionIsRolling(void)
+{
+  return rolling != 0;
+}
+
+bool powerDistributionIsRollingTransition(void)
+{
+  return rolling_transition != 0;
+}
+
 /**
  * Power distribution parameters
  */
@@ -256,4 +269,8 @@ PARAM_GROUP_STOP(powerDist)
 PARAM_GROUP_START(pdMode)
 PARAM_ADD(PARAM_UINT8, rolling, &rolling)
 PARAM_ADD(PARAM_UINT8, rolling_transition, &rolling_transition)
+PARAM_ADD(PARAM_FLOAT, rollingScale, &rollingScale)
+PARAM_ADD(PARAM_FLOAT, transRollGain, &transRollGain)
+PARAM_ADD(PARAM_FLOAT, rollGain, &rollGain)
+PARAM_ADD(PARAM_FLOAT, yawGain, &yawGain)
 PARAM_GROUP_STOP(pdMode)

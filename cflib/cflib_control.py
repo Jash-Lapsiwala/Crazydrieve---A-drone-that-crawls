@@ -483,29 +483,38 @@ def main(kill):
                 # kill.sleep(5.0)
 
                 # -------------------- Transition to Rolling -----------------------------
+                kill.arm(scf.cf, None, recorder)
+                kill.check()
                 c = scf.cf.commander
                 c.send_setpoint(0, 0, 0, 0)
                 scf.cf.param.set_value("pdMode.rolling", 0)
                 scf.cf.param.set_value("pdMode.rolling_transition", 0)
+                pd_toc = scf.cf.param.toc.toc.get("pdMode", {})
+                for name, val in (("rollingScale", 0.8), ("transRollGain", 0.5),
+                                  ("rollGain", 0.5), ("yawGain", 0.5)):
+                    if name in pd_toc:
+                        scf.cf.param.set_value(f"pdMode.{name}", val)
                 kill.sleep(0.5)
 
                 # Transition test
                 recorder.mark("Transitioning")
                 scf.cf.param.set_value("pdMode.rolling_transition", 1)
-                while(abs(latest_pitch(recorder)) <= 30):
+                while(abs(latest_pitch(recorder) or 0.0) <= 30):
                     # Sends setpoint: roll(angle), pitch(angle), yawrate(anglular velocity), thrust(10001-60000)
                     c.send_setpoint(0, 65, 0, 50000)
                     kill.sleep(0.01)
-                scf.cf.param.set_value("pdMode.rolling_transition", 0)
 
-                # Rolling test
+                # Rolling test (enable rolling before clearing transition so legacy mode never fires in between)
                 recorder.mark("Rolling")
                 scf.cf.param.set_value("pdMode.rolling", 1)
+                scf.cf.param.set_value("pdMode.rolling_transition", 0)
                 num = 0
                 while(num < 1000):
                     c.send_setpoint(0, 65, 0, 40000)
                     kill.sleep(0.01)
                     num += 1
+                c.send_setpoint(0, 0, 0, 0)
+                c.send_stop_setpoint()
                 scf.cf.param.set_value("pdMode.rolling", 0)
                 recorder.mark("done rolling")
                 # -------------------- Transition to Rolling -----------------------------
@@ -522,9 +531,18 @@ def main(kill):
                 # -------------------- Tumbling Transition -----------------------------
                 
             finally:
-                # re-enable angle based kill switch for future runs
-                scf.cf.param.set_value("supervisor.tmblChckEn", 1)
-                scf.cf.param.set_value("rangeFusion.enable", 1)
+                # re-enable angle based kill switch and reset rolling modes for future runs
+                for action in (
+                    lambda: scf.cf.commander.send_stop_setpoint(),
+                    lambda: scf.cf.param.set_value("pdMode.rolling", 0),
+                    lambda: scf.cf.param.set_value("pdMode.rolling_transition", 0),
+                    lambda: scf.cf.param.set_value("supervisor.tmblChckEn", 1),
+                    lambda: scf.cf.param.set_value("rangeFusion.enable", 1),
+                ):
+                    try:
+                        action()
+                    except Exception:
+                        pass
                 kill.disarm()
                 recorder.stop()
     finally:
