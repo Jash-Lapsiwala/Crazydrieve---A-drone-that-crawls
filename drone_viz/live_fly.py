@@ -15,6 +15,19 @@ from drone_viz.live.stream import (BoundedStream, LiveSampleAssembler,
 LOG=logging.getLogger("drone_viz.live")
 
 
+def _offer_log(stream, message, level="INFO", time_s=None):
+    """Offer UI text without ever waiting for the display queue."""
+    if stream is None:
+        return
+    payload={"kind":"log","message":message,"level":level}
+    if time_s is not None:
+        payload["time_s"]=time_s
+    try:
+        stream.offer(payload)
+    except Exception:
+        LOG.exception("Could not offer live status; flight thread continues")
+
+
 def _controller_value(name, value, use_pid=False):
     """Override only the original LQR enable write when PID is requested."""
     if use_pid and name == "lqr.use":
@@ -63,18 +76,23 @@ def _load_control():
     return control
 
 
-def _run_original_once(control, kill):
+def _run_original_once(control, kill, stream=None):
     """Run exactly one iteration of the original guarded flight loop."""
+    _offer_log(stream,"Scanning for the configured Crazyflie URI")
     control.check_uri()
     kill.reset()
     kill.busy.set()
     try:
+        _offer_log(stream,"Starting the original scripted route")
         control.main(kill)
+        _offer_log(stream,"Original scripted route returned; recorder cleanup/save completed")
     except Exception:
         if kill.triggered.is_set():
             LOG.warning("Flight aborted by the kill switch")
+            _offer_log(stream,"Flight aborted by the original kill switch","WARNING")
         else:
             LOG.exception("Original scripted flight failed")
+            _offer_log(stream,"Original scripted flight failed; see terminal traceback","ERROR")
     finally:
         kill.busy.clear()
 
@@ -95,8 +113,11 @@ def _hardware(stream, use_pid=False, control=None, kill=None, gains_path=None,
                 LOG.warning("PID mode: overriding original lqr.use=%s with lqr.use=0",value)
             return original_set_value(param,complete_name,selected)
         Param.set_value=set_value
+        _offer_log(stream,"Controller selection: PID (forcing lqr.use=0)")
     else:
-        LOG.info("Using LQR gains from %s",_configure_gain_source(control,gains_path))
+        gain_source=_configure_gain_source(control,gains_path)
+        LOG.info("Using LQR gains from %s",gain_source)
+        _offer_log(stream,f"Controller selection: LQR; gains {gain_source}")
     Base=control.FlightRecorder
     assembler=LiveSampleAssembler(stream, clock_group=control.CLOCK_GROUP)
     class LiveFlightRecorder(Base):
@@ -119,8 +140,9 @@ def _hardware(stream, use_pid=False, control=None, kill=None, gains_path=None,
     control.FlightRecorder=LiveFlightRecorder
     try:
         if run_once:
-            _run_original_once(control,kill)
+            _run_original_once(control,kill,stream)
         else:
+            _offer_log(stream,"Starting the original repeated flight loop")
             control.fly_loop(kill)
     finally:
         stream.offer({"kind":"end"})

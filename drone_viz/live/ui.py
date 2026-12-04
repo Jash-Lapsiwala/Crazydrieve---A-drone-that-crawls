@@ -18,6 +18,18 @@ class LiveWindow(QtWidgets.QMainWindow):
         self.close_on_end=close_on_end
         root=QtWidgets.QWidget(); layout=QtWidgets.QVBoxLayout(root); self.setCentralWidget(root)
         self.status=QtWidgets.QLabel("Waiting for data - read-only monitor"); layout.addWidget(self.status)
+        layout.addWidget(QtWidgets.QLabel("Recorder states / terminal mirror"))
+        self.flight_log=QtWidgets.QPlainTextEdit()
+        self.flight_log.setObjectName("flightLog")
+        self.flight_log.setReadOnly(True)
+        self.flight_log.setMaximumBlockCount(500)
+        self.flight_log.setMaximumHeight(150)
+        self.flight_log.setPlaceholderText(
+            "Recorder events and live-wrapper status will appear here. "
+            "The original terminal remains authoritative."
+        )
+        self.flight_log.setStyleSheet("QPlainTextEdit { font-family: Consolas, monospace; }")
+        layout.addWidget(self.flight_log)
         self.summary=QtWidgets.QLabel("Rolling summary: waiting for motor data"); layout.addWidget(self.summary)
         if kill is not None:
             button=QtWidgets.QPushButton("KILL MOTORS - EMERGENCY ONLY")
@@ -66,14 +78,31 @@ class LiveWindow(QtWidgets.QMainWindow):
         except Exception:
             LOG.exception("UI kill request failed")
 
+    def _append_flight_log(self, msg):
+        """Render structured messages without capturing process-wide stdout."""
+        kind=msg.get("kind")
+        elapsed=msg.get("time_s")
+        prefix=f"[{float(elapsed):8.3f} s]" if elapsed is not None else "[ system ]"
+        if kind=="event":
+            line=f"{prefix} STATE  {msg.get('label','')}"
+        else:
+            level=str(msg.get("level","INFO")).upper()
+            line=f"{prefix} {level:<6} {msg.get('message','')}"
+        self.flight_log.appendPlainText(line)
+
     def _update(self):
         for _ in range(200):
             try: msg=self.stream.queue.get_nowait()
             except queue.Empty: break
             if msg.get("kind")=="end":
+                self._append_flight_log({"kind":"log","message":"Script complete; original recorder save path has returned."})
                 self.status.setText("Script complete - flight data saved")
                 if self.close_on_end: QtCore.QTimer.singleShot(250,self.close)
-            elif msg.get("kind")=="event": self.phase=msg["label"]
+            elif msg.get("kind")=="event":
+                self.phase=msg["label"]
+                self._append_flight_log(msg)
+            elif msg.get("kind")=="log":
+                self._append_flight_log(msg)
             elif msg.get("kind")=="sample":
                 msg["phase"]=self.phase
                 self.samples.append(msg)
