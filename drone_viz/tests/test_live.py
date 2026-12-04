@@ -143,6 +143,20 @@ def test_ui_log_shows_recorder_states_and_wrapper_status(monkeypatch):
     assert window.phase=="hovering"
     window.close()
 
+def test_run_end_does_not_close_ui(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM","offscreen")
+    from PyQt6 import QtWidgets
+    from drone_viz.live.ui import LiveWindow
+    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    stream=BoundedStream(maxsize=10)
+    stream.offer({"kind":"end"})
+    window=LiveWindow(stream)
+    window.show()
+    window._update()
+    assert window.isVisible()
+    assert "Ctrl+C in terminal to close" in window.status.text()
+    window.close()
+
 def test_live_assembler_carries_blocks_forward_on_pose():
     stream=BoundedStream(maxsize=10); assembler=LiveSampleAssembler(stream)
     assembler.offer_block("Battery", 90, .09, {"pm.vbat": 3.7})

@@ -12,10 +12,9 @@ LOG = logging.getLogger(__name__)
 
 
 class LiveWindow(QtWidgets.QMainWindow):
-    def __init__(self, stream, history=None, kill=None, close_on_end=False):
+    def __init__(self, stream, history=None, kill=None):
         super().__init__(); self.stream=stream; self.setWindowTitle("Crazyflie read-only live monitor")
         self.samples=deque(maxlen=5000); self.phase="waiting"; self.history=history
-        self.close_on_end=close_on_end
         root=QtWidgets.QWidget(); layout=QtWidgets.QVBoxLayout(root); self.setCentralWidget(root)
         self.status=QtWidgets.QLabel("Waiting for data - read-only monitor"); layout.addWidget(self.status)
         layout.addWidget(QtWidgets.QLabel("Recorder states / terminal mirror"))
@@ -96,8 +95,7 @@ class LiveWindow(QtWidgets.QMainWindow):
             except queue.Empty: break
             if msg.get("kind")=="end":
                 self._append_flight_log({"kind":"log","message":"Script complete; original recorder save path has returned."})
-                self.status.setText("Script complete - flight data saved")
-                if self.close_on_end: QtCore.QTimer.singleShot(250,self.close)
+                self.status.setText("Script complete - flight data saved | Ctrl+C in terminal to close")
             elif msg.get("kind")=="event":
                 self.phase=msg["label"]
                 self._append_flight_log(msg)
@@ -140,7 +138,11 @@ class LiveWindow(QtWidgets.QMainWindow):
             self.current_point.setData([mean_v],[mean_duty])
 
 
-def run_ui(stream, producer=None, history=None, kill=None, close_on_end=False):
-    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([]); window=LiveWindow(stream,history,kill,close_on_end); window.show()
+def run_ui(stream, producer=None, history=None, kill=None):
+    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([]); window=LiveWindow(stream,history,kill); window.show()
     if producer: producer.start()
-    return app.exec()
+    try:
+        return app.exec()
+    except KeyboardInterrupt:
+        window.close()
+        return 0

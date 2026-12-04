@@ -87,8 +87,9 @@ python -m drone_viz.live_fly --pid --ui-kill
 ```
 
 The terminal asks for Enter before every run. Prefer `--run-once` for documented
-experiments because it reduces accidental repeats and closes the monitor after
-the workbook is saved.
+experiments because it reduces accidental repeats. After the workbook is saved,
+the monitor stays open so you can inspect the final traces and recorder log.
+Press Ctrl+C in the terminal to close it.
 
 ## Running different scripted flight paths
 

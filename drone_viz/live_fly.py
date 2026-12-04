@@ -195,7 +195,6 @@ def main(argv=None):
         from drone_viz.live.history import load_history
         history=load_history(a.history_folder,a.hardware_state,a.history_count,a.metadata_dir)
     from drone_viz.live.ui import run_ui
-    return run_ui(stream,producer,history,kill if a.ui_kill else None,
-                  close_on_end=a.run_once)
+    return run_ui(stream,producer,history,kill if a.ui_kill else None)
 
 if __name__=="__main__": raise SystemExit(main())
