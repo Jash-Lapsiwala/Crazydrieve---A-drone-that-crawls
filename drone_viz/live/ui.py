@@ -3,7 +3,7 @@ import logging
 import queue
 from collections import deque
 import numpy as np
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 import pyqtgraph as pg
 
 from drone_viz import config
@@ -12,32 +12,68 @@ LOG = logging.getLogger(__name__)
 
 
 class LiveWindow(QtWidgets.QMainWindow):
-    def __init__(self, stream, history=None, kill=None, close_on_end=False):
+    def __init__(self, stream, history=None, kill=None):
         super().__init__(); self.stream=stream; self.setWindowTitle("Crazyflie read-only live monitor")
         self.samples=deque(maxlen=5000); self.phase="waiting"; self.history=history
-        self.close_on_end=close_on_end
         root=QtWidgets.QWidget(); layout=QtWidgets.QVBoxLayout(root); self.setCentralWidget(root)
         self.status=QtWidgets.QLabel("Waiting for data - read-only monitor"); layout.addWidget(self.status)
+        layout.addWidget(QtWidgets.QLabel("Recorder states / terminal mirror"))
+        self.flight_log=QtWidgets.QPlainTextEdit()
+        self.flight_log.setObjectName("flightLog")
+        self.flight_log.setReadOnly(True)
+        self.flight_log.setMaximumBlockCount(500)
+        self.flight_log.setMaximumHeight(150)
+        self.flight_log.setPlaceholderText(
+            "Recorder events and live-wrapper status will appear here. "
+            "The original terminal remains authoritative."
+        )
+        self.flight_log.setStyleSheet("QPlainTextEdit { font-family: Consolas, monospace; }")
+        layout.addWidget(self.flight_log)
         self.summary=QtWidgets.QLabel("Rolling summary: waiting for motor data"); layout.addWidget(self.summary)
         if kill is not None:
             button=QtWidgets.QPushButton("KILL MOTORS - EMERGENCY ONLY")
             button.setObjectName("killButton")
             button.setStyleSheet("QPushButton {background:#b00020;color:white;font-weight:bold;font-size:18px;padding:12px}")
-            button.clicked.connect(lambda: self._safe_kill(kill))
+            button.clicked.connect(lambda: self._safe_kill(kill,"UI KILL button"))
             layout.addWidget(button)
+            self.kill_shortcuts=[]
+            for key,reason in (("Space","UI Space key"),("Esc","UI Esc key")):
+                shortcut=QtGui.QShortcut(QtGui.QKeySequence(key),self)
+                shortcut.setContext(QtCore.Qt.ShortcutContext.WindowShortcut)
+                shortcut.activated.connect(
+                    lambda reason=reason: self._safe_kill(kill,reason))
+                self.kill_shortcuts.append(shortcut)
         self.grid=pg.GraphicsLayoutWidget(); layout.addWidget(self.grid)
         titles=("Loaded voltage / power proxy","Motor duty (%)","Attitude (deg)","Position / z-range (m)")
-        self.plots=[self.grid.addPlot(row=i,col=0,title=title) for i,title in enumerate(titles)]
+        positions=((0,0),(0,1),(1,0),(1,1))
+        self.plots=[self.grid.addPlot(row=row,col=col,title=title)
+                    for title,(row,col) in zip(titles,positions)]
+        self.legends=[plot.addLegend(offset=(10,10)) for plot in self.plots]
         for plot in self.plots: plot.setLabel("bottom", "Flight time", units="s")
         self.plots[0].setLabel("left", "Voltage / proxy", units="V")
         self.plots[1].setLabel("left", "Motor duty", units="%")
         self.plots[2].setLabel("left", "Attitude", units="deg")
         self.plots[3].setLabel("left", "Position / range", units="m")
         self.curves=[]
-        self.curves.append([self.plots[0].plot(pen=pg.mkPen("#0072B2",width=2),name="voltage"),self.plots[0].plot(pen=pg.mkPen("#E69F00",width=2),name="proxy")])
-        self.curves.append([self.plots[1].plot(pen=pg.mkPen(c,width=1)) for c in ("#0072B2","#E69F00","#009E73","#CC79A7","#000000")]); self.plots[1].addLine(y=100,pen=pg.mkPen("#D55E00",style=QtCore.Qt.PenStyle.DashLine))
-        self.curves.append([self.plots[2].plot(pen=pg.mkPen(c)) for c in ("#0072B2","#E69F00","#009E73")])
-        self.curves.append([self.plots[3].plot(pen=pg.mkPen(c)) for c in ("#0072B2","#E69F00","#009E73","#000000")])
+        self.curves.append([
+            self.plots[0].plot(pen=pg.mkPen("#0072B2",width=2),name="Loaded voltage"),
+            self.plots[0].plot(pen=pg.mkPen("#E69F00",width=2),name="Power proxy (not W)")])
+        motor_colors=("#0072B2","#E69F00","#009E73","#CC79A7","#000000")
+        motor_names=("M1","M2","M3","M4","Mean duty")
+        self.curves.append([
+            self.plots[1].plot(pen=pg.mkPen(color,width=1),name=name)
+            for color,name in zip(motor_colors,motor_names)])
+        saturation_line=self.plots[1].addLine(
+            y=100,pen=pg.mkPen("#D55E00",style=QtCore.Qt.PenStyle.DashLine))
+        self.legends[1].addItem(saturation_line,"100% limit")
+        self.curves.append([
+            self.plots[2].plot(pen=pg.mkPen(color),name=name)
+            for color,name in zip(("#0072B2","#E69F00","#009E73"),
+                                  ("Roll","Pitch","Yaw"))])
+        self.curves.append([
+            self.plots[3].plot(pen=pg.mkPen(color),name=name)
+            for color,name in zip(("#0072B2","#E69F00","#009E73","#000000"),
+                                  ("X","Y","Estimated Z","Z-range"))])
         self.timer=QtCore.QTimer(self); self.timer.timeout.connect(self._safe_update); self.timer.start(50); self.resize(1100,850)
         self.history_plot=None; self.current_point=None
         if history:
@@ -59,21 +95,37 @@ class LiveWindow(QtWidgets.QMainWindow):
         try: self._update()
         except Exception: LOG.exception("Live UI update failed; flight/logging thread is unaffected")
 
-    def _safe_kill(self, kill):
+    def _safe_kill(self, kill, reason="UI KILL button"):
         try:
-            kill.trigger("UI KILL button")
+            kill.trigger(reason)
             self.status.setText("KILL SWITCH TRIGGERED FROM UI")
         except Exception:
             LOG.exception("UI kill request failed")
+
+    def _append_flight_log(self, msg):
+        """Render structured messages without capturing process-wide stdout."""
+        kind=msg.get("kind")
+        elapsed=msg.get("time_s")
+        prefix=f"[{float(elapsed):8.3f} s]" if elapsed is not None else "[ system ]"
+        if kind=="event":
+            line=f"{prefix} STATE  {msg.get('label','')}"
+        else:
+            level=str(msg.get("level","INFO")).upper()
+            line=f"{prefix} {level:<6} {msg.get('message','')}"
+        self.flight_log.appendPlainText(line)
 
     def _update(self):
         for _ in range(200):
             try: msg=self.stream.queue.get_nowait()
             except queue.Empty: break
             if msg.get("kind")=="end":
-                self.status.setText("Script complete - flight data saved")
-                if self.close_on_end: QtCore.QTimer.singleShot(250,self.close)
-            elif msg.get("kind")=="event": self.phase=msg["label"]
+                self._append_flight_log({"kind":"log","message":"Flight worker finished; review the log and terminal for the final outcome."})
+                self.status.setText("Run complete - monitor remains open | Ctrl+C in terminal to close")
+            elif msg.get("kind")=="event":
+                self.phase=msg["label"]
+                self._append_flight_log(msg)
+            elif msg.get("kind")=="log":
+                self._append_flight_log(msg)
             elif msg.get("kind")=="sample":
                 msg["phase"]=self.phase
                 self.samples.append(msg)
@@ -111,7 +163,11 @@ class LiveWindow(QtWidgets.QMainWindow):
             self.current_point.setData([mean_v],[mean_duty])
 
 
-def run_ui(stream, producer=None, history=None, kill=None, close_on_end=False):
-    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([]); window=LiveWindow(stream,history,kill,close_on_end); window.show()
+def run_ui(stream, producer=None, history=None, kill=None):
+    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([]); window=LiveWindow(stream,history,kill); window.show()
     if producer: producer.start()
-    return app.exec()
+    try:
+        return app.exec()
+    except KeyboardInterrupt:
+        window.close()
+        return 0

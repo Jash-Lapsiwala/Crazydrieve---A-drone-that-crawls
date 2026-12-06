@@ -103,8 +103,9 @@ def test_hardware_one_shot_tees_original_recorder_path(tmp_path):
     messages=[]
     while not stream.queue.empty(): messages.append(stream.queue.get_nowait())
     assert calls==["scan","original-main"]
-    assert [message["kind"] for message in messages]==["sample","event","end"]
-    assert messages[0]["data"]["motor.m1"]==65535
+    assert [message["kind"] for message in messages]==[
+        "log","log","log","sample","event","log","end"]
+    assert messages[3]["data"]["motor.m1"]==65535
 
 def test_cleanup_parameter_compatibility_alias():
     writes=[]
@@ -124,6 +125,69 @@ def test_ui_kill_calls_only_original_trigger(monkeypatch):
     kill=FakeKill(); window=LiveWindow(BoundedStream(),kill=kill)
     window.findChild(QtWidgets.QPushButton,"killButton").click()
     assert kill.reason=="UI KILL button"
+    window.close()
+
+def test_ui_space_and_escape_call_original_kill_trigger(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM","offscreen")
+    from PyQt6 import QtGui, QtWidgets
+    from drone_viz.live.ui import LiveWindow
+    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    kill=FakeKill(); window=LiveWindow(BoundedStream(),kill=kill)
+    shortcuts={shortcut.key().toString():shortcut
+               for shortcut in window.findChildren(QtGui.QShortcut)}
+    assert {"Space","Esc"} <= shortcuts.keys()
+    shortcuts["Space"].activated.emit()
+    assert kill.reason=="UI Space key"
+    shortcuts["Esc"].activated.emit()
+    assert kill.reason=="UI Esc key"
+    window.close()
+
+def test_each_live_plot_has_a_trace_key(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM","offscreen")
+    from PyQt6 import QtWidgets
+    from drone_viz.live.ui import LiveWindow
+    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    window=LiveWindow(BoundedStream())
+    labels=[[label.text for _sample,label in legend.items]
+            for legend in window.legends]
+    assert labels==[
+        ["Loaded voltage","Power proxy (not W)"],
+        ["M1","M2","M3","M4","Mean duty","100% limit"],
+        ["Roll","Pitch","Yaw"],
+        ["X","Y","Estimated Z","Z-range"],
+    ]
+    window.close()
+
+def test_ui_log_shows_recorder_states_and_wrapper_status(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM","offscreen")
+    from PyQt6 import QtWidgets
+    from drone_viz.live.ui import LiveWindow
+    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    stream=BoundedStream(maxsize=10)
+    stream.offer({"kind":"log","message":"Starting original route","level":"INFO"})
+    stream.offer({"kind":"event","time_s":1.25,"label":"hovering"})
+    window=LiveWindow(stream)
+    window._update()
+    text=window.findChild(QtWidgets.QPlainTextEdit,"flightLog").toPlainText()
+    assert "Starting original route" in text
+    assert "[   1.250 s] STATE  hovering" in text
+    assert window.phase=="hovering"
+    window.close()
+
+def test_run_end_does_not_close_ui(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM","offscreen")
+    from PyQt6 import QtWidgets
+    from drone_viz.live.ui import LiveWindow
+    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    stream=BoundedStream(maxsize=10)
+    stream.offer({"kind":"end"})
+    window=LiveWindow(stream)
+    window.show()
+    window._update()
+    assert window.isVisible()
+    assert "Run complete - monitor remains open" in window.status.text()
+    assert "Ctrl+C in terminal to close" in window.status.text()
+    assert "Flight worker finished" in window.flight_log.toPlainText()
     window.close()
 
 def test_live_assembler_carries_blocks_forward_on_pose():
