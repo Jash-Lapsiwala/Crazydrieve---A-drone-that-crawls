@@ -1,4 +1,3 @@
-#include <math.h>
 #include <string.h>
 
 #include "stabilizer_types.h"
@@ -7,8 +6,6 @@
 #include "position_controller.h"
 #include "controller_pid.h"
 #include "controller_lqr.h"
-#include "sysid.h"
-#include "power_distribution.h"
 
 #include "log.h"
 #include "param.h"
@@ -31,6 +28,8 @@ static float r_roll;
 static float r_pitch;
 static float r_yaw;
 static float accelz;
+static float prevPitch = 0.0f;
+static float pitchUnwrapped;
 
 void controllerPidInit(void)
 {
@@ -54,6 +53,7 @@ static void controllerPidReinitialize(const state_t *state)
   attitudeControllerResetAllPID(state->attitude.roll, state->attitude.pitch, state->attitude.yaw);
   attitudeDesired.roll  = state->attitude.roll;
   attitudeDesired.pitch = state->attitude.pitch;
+  prevPitch = state->attitude.pitch;
 }
 
 static float capAngle(float angle) {
@@ -70,17 +70,6 @@ static float capAngle(float angle) {
   return result;
 }
 
-static float continuousPitchDeg(const state_t *state)
-{
-  const quaternion_t q = state->attitudeQuaternion;
-  const float normSq = q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z;
-  if (normSq < 1e-6f) {
-    return state->attitude.pitch;
-  }
-  return degrees(atan2f(2.0f * (q.x * q.z - q.w * q.y),
-                        1.0f - 2.0f * (q.x * q.x + q.y * q.y)));
-}
-
 static bool setpointModeChanged(const setpoint_t *setpoint)
 {
   static setpoint_mode_t previous_mode; // zero-init triggers reset on first tick
@@ -94,7 +83,6 @@ void controllerPid(control_t *control, const setpoint_t *setpoint,
                                          const state_t *state,
                                          const stabilizerStep_t stabilizerStep)
 {
-  if (sysidTableMode()) { sysidTable(control, setpoint, stabilizerStep); return; }
   static bool wasLqr = false;
   if (controllerLqrEnabled()) {
     if (!wasLqr) { controllerLqrReset(state); 
@@ -113,17 +101,8 @@ void controllerPid(control_t *control, const setpoint_t *setpoint,
 
   control->controlMode = controlModeLegacy;
 
-  const uint8_t pdMode = powerDistributionIsRolling() ? 2 :
-                         (powerDistributionIsRollingTransition() ? 1 : 0);
-  static uint8_t previousPdMode = 0;
-
-  if (setpointModeChanged(setpoint) || pdMode != previousPdMode) {
-    controllerPidReinitialize(state); // To prevent control bump / transition windup
-    attitudeDesired.yaw = state->attitude.yaw;
-    if (pdMode != 0) {
-      attitudeControllerResetPitchAttitudePID(continuousPitchDeg(state));
-    }
-    previousPdMode = pdMode;
+  if (setpointModeChanged(setpoint)) {
+    controllerPidReinitialize(state); // To prevent control bump
   }
 
   if (RATE_DO_EXECUTE(ATTITUDE_RATE, stabilizerStep)) {
@@ -170,24 +149,22 @@ void controllerPid(control_t *control, const setpoint_t *setpoint,
       attitudeDesired.pitch = setpoint->attitude.pitch;
     }
 
-    if (pdMode == 2) {
-      const float pitchActual = continuousPitchDeg(state);
-      attitudeControllerCorrectAttitudePID(0.0f, pitchActual, attitudeDesired.yaw,
-                                  0.0f, attitudeDesired.pitch, attitudeDesired.yaw,
-                                  &rateDesired.roll, &rateDesired.pitch, &rateDesired.yaw);
-      rateDesired.roll = 0.0f;
-      rateDesired.yaw = (setpoint->mode.yaw == modeVelocity) ? setpoint->attitudeRate.yaw : 0.0f;
-    } else if (pdMode == 1) {
-      const float pitchActual = continuousPitchDeg(state);
-      attitudeControllerCorrectAttitudePID(state->attitude.roll, pitchActual, attitudeDesired.yaw,
-                                  attitudeDesired.roll, attitudeDesired.pitch, attitudeDesired.yaw,
-                                  &rateDesired.roll, &rateDesired.pitch, &rateDesired.yaw);
-      rateDesired.yaw = 0.0f;
-    } else {
-      attitudeControllerCorrectAttitudePID(state->attitude.roll, state->attitude.pitch, state->attitude.yaw,
-                                  attitudeDesired.roll, attitudeDesired.pitch, attitudeDesired.yaw,
-                                  &rateDesired.roll, &rateDesired.pitch, &rateDesired.yaw);
-    }
+    // pitch from the quaternion, full range (-180..180)
+    const float r20 = 2.0f * (state->attitudeQuaternion.x * state->attitudeQuaternion.z
+                            - state->attitudeQuaternion.w * state->attitudeQuaternion.y);
+    const float r22 = 1.0f - 2.0f * (state->attitudeQuaternion.x * state->attitudeQuaternion.x
+                                   + state->attitudeQuaternion.y * state->attitudeQuaternion.y);
+    const float pitchFull = degrees(atan2f(r20, r22));    // flip the sign if it disagrees with attitude.pitch
+
+    // make it continuous so it doesn't jump from -180 to +180
+    float d = pitchFull - prevPitch;
+    d -= 360.0f * roundf(d / 360.0f);
+    pitchUnwrapped = prevPitch + d;
+    prevPitch = pitchUnwrapped;
+
+    attitudeControllerCorrectAttitudePID(state->attitude.roll, pitchUnwrapped, state->attitude.yaw,
+                                attitudeDesired.roll, attitudeDesired.pitch, attitudeDesired.yaw,
+                                &rateDesired.roll, &rateDesired.pitch, &rateDesired.yaw);
 
     // For roll and pitch, if velocity mode, overwrite rateDesired with the setpoint value
     if (setpoint->mode.roll == modeVelocity) {
@@ -303,4 +280,8 @@ LOG_ADD(LOG_FLOAT, pitchRate, &rateDesired.pitch)
  * @brief Desired yaw rate setpoint
  */
 LOG_ADD(LOG_FLOAT, yawRate,   &rateDesired.yaw)
+/**
+ * @brief unwrapped Pitch 
+ */
+LOG_ADD(LOG_FLOAT, unwrappedPitch, &pitchUnwrapped)
 LOG_GROUP_STOP(controller)

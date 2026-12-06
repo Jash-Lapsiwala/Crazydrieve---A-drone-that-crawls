@@ -76,14 +76,4 @@ uint32_t powerDistributionGetIdleThrust();
  */
 float powerDistributionGetMaxThrust();
 
-/**
- * @brief Returns true when rolling power distribution mode is active.
- */
-bool powerDistributionIsRolling(void);
-
-/**
- * @brief Returns true when rolling transition power distribution mode is active.
- */
-bool powerDistributionIsRollingTransition(void);
-
 #endif //__POWER_DISTRIBUTION_H__
