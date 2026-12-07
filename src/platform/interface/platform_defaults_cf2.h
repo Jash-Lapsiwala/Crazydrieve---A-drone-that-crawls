@@ -76,7 +76,11 @@
         #define VMOTOR2THRUST2  -0.026792504967750107f
         #define VMOTOR2THRUST3  0.006776789303971145f
         #define THRUST_MIN      0.012817578393224994f  // N (per motor)
-        #define THRUST_MAX      0.12f                  // N (per motor)
+        #if defined(CONFIG_CRAZYFLIE_MIXED_MOTORS)
+            #define THRUST_MAX 0.125f
+        #else
+            #define THRUST_MAX 0.12f
+        #endif
         #define THRUST2TORQUE   0.0069928948992470565f // m
     #elif defined(CONFIG_CRAZYFLIE_THRUST_UPGRADE_KIT) // Thrust upgrade kit
         #define VMOTOR2THRUST0  CF2_UPGRADE_VMOTOR2THRUST0

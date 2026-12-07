@@ -50,7 +50,7 @@ from cflib.crazyflie.syncCrazyflie import SyncCrazyflie
 
 class MotionCommander:
     """The motion commander"""
-    VELOCITY = 0.2
+    VELOCITY = 0.10
     RATE = 360.0 / 5
 
     def __init__(self, crazyflie, default_height=0.3):
@@ -100,27 +100,56 @@ class MotionCommander:
 
         self.up(height, velocity)
 
-    def land(self, velocity=VELOCITY):
-        """
-        Go straight down and turn off the motors.
+    # def land(self, velocity=VELOCITY):
+    #     """
+    #     Go straight down and turn off the motors.
 
-        Do not call this function if you use the with keyword. Landing is
-        done automatically when the context goes out of scope.
+    #     Do not call this function if you use the with keyword. Landing is
+    #     done automatically when the context goes out of scope.
 
-        :param velocity: The velocity (meters/second) when going down
-        :return:
-        """
-        if self._is_flying:
-            self.down(self._thread.get_height(), velocity)
+    #     :param velocity: The velocity (meters/second) when going down
+    #     :return:
+    #     """
+    #     if self._is_flying:
+    #         self.down(self._thread.get_height(), velocity)
 
-            self._thread.stop()
-            self._thread = None
+    #         self._thread.stop()
+    #         self._thread = None
 
-            self._cf.commander.send_stop_setpoint()
-            # Stop using low level setpoints and hand responsibility over to the high level commander to
-            # avoid time out when no setpoints are received any more
-            self._cf.commander.send_notify_setpoint_stop()
-            self._is_flying = False
+    #         self._cf.commander.send_stop_setpoint()
+    #         # Stop using low level setpoints and hand responsibility over to the high level commander to
+    #         # avoid time out when no setpoints are received any more
+    #         self._cf.commander.send_notify_setpoint_stop()
+    #         self._is_flying = False
+    def land(self, velocity=VELOCITY/2, *, touchdown=None, wait=time.sleep):
+        # Land and return True if the touchdown detector confirmed contact.
+        if not self._is_flying:
+            return False
+
+        if velocity <= 0:
+            raise ValueError("Landing velocity must be positive")
+
+        height = max(0.0, self._thread.get_height())
+        confirmed = False
+
+        if height > 0 and touchdown is None:
+            self.down(height, velocity)
+        elif height > 0:
+            deadline = time.monotonic() + height / velocity
+            self.start_linear_motion(0.0, 0.0, -velocity)
+
+            while time.monotonic() < deadline:
+                if touchdown():
+                    confirmed = True
+                    break
+                wait(0.02)
+
+        self._thread.stop()
+        self._thread = None
+        self._cf.commander.send_stop_setpoint()
+        self._cf.commander.send_notify_setpoint_stop()
+        self._is_flying = False
+        return confirmed
 
     def __enter__(self):
         self.take_off()
