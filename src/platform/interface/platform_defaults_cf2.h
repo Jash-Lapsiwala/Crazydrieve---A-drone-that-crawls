@@ -65,6 +65,11 @@
 // in #1526 or this blog post: 
 // https://www.bitcraze.io/2025/10/keeping-thrust-consistent-as-the-battery-drains/
 #ifdef CONFIG_ENABLE_THRUST_BAT_COMPENSATED
+    #define CF2_UPGRADE_VMOTOR2THRUST0  0.006728127583707208f
+    #define CF2_UPGRADE_VMOTOR2THRUST1  0.01011557616217668f
+    #define CF2_UPGRADE_VMOTOR2THRUST2  0.010263198062061085f
+    #define CF2_UPGRADE_VMOTOR2THRUST3  0.0028358638322392503f
+    #define CF2_UPGRADE_THRUST_MIN      0.01922636758983749f  // N (per motor)
     #if defined(CONFIG_CRAZYFLIE_21_PLUS)    // default case, 2.1+ propellers
         #define VMOTOR2THRUST0  -0.02476537915958403f
         #define VMOTOR2THRUST1  0.06523793527519485f
@@ -74,11 +79,11 @@
         #define THRUST_MAX      0.12f                  // N (per motor)
         #define THRUST2TORQUE   0.0069928948992470565f // m
     #elif defined(CONFIG_CRAZYFLIE_THRUST_UPGRADE_KIT) // Thrust upgrade kit
-        #define VMOTOR2THRUST0  0.006728127583707208f
-        #define VMOTOR2THRUST1  0.01011557616217668f
-        #define VMOTOR2THRUST2  0.010263198062061085f
-        #define VMOTOR2THRUST3  0.0028358638322392503f
-        #define THRUST_MIN      0.01922636758983749f   // N (per motor)
+        #define VMOTOR2THRUST0  CF2_UPGRADE_VMOTOR2THRUST0
+        #define VMOTOR2THRUST1  CF2_UPGRADE_VMOTOR2THRUST1
+        #define VMOTOR2THRUST2  CF2_UPGRADE_VMOTOR2THRUST2
+        #define VMOTOR2THRUST3  CF2_UPGRADE_VMOTOR2THRUST3
+        #define THRUST_MIN      CF2_UPGRADE_THRUST_MIN
         #define THRUST_MAX      0.18f                  // N (per motor)
         #define THRUST2TORQUE   0.0051648627905205285f // m
     #elif defined(CONFIG_CRAZYFLIE_LEGACY_PROPELLERS)  // legacy propellers

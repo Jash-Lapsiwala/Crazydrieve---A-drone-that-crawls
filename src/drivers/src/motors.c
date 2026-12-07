@@ -195,29 +195,66 @@ float motorsCompensateBatteryVoltage(uint32_t id, float iThrust, float supplyVol
     return 0.0f;
   }
 
-  float thrust = (iThrust / 65535.0f) * THRUST_MAX; // rescaling integer thrust to N
-  if (thrust < THRUST_MIN)                          // Make sure inversion is unique
+  // float thrust = (iThrust / 65535.0f) * THRUST_MAX; // rescaling integer thrust to N
+  // if (thrust < THRUST_MIN)                          // Make sure inversion is unique
+  // {
+  //   return 0.0f;
+  // }
+  // else 
+  // {
+  //   // Motor voltage to thrust is a cubic fit
+  //   // q, r, p to calculate the inverse of the third order polynomial
+  //   // For more info see https://math.vanderbilt.edu/schectex/courses/cubic/
+  //   // q and thus qrp need to be calculated each time while p and r are constant
+  //   static const float p = -VMOTOR2THRUST2 / (3 * VMOTOR2THRUST3);
+  //   float q = p * p * p + (VMOTOR2THRUST2 * VMOTOR2THRUST1 - 3 * VMOTOR2THRUST3 * (VMOTOR2THRUST0 - thrust)) / (6 * VMOTOR2THRUST3 * VMOTOR2THRUST3);
+  //   static const float r = VMOTOR2THRUST1 / (3 * VMOTOR2THRUST3);
+  //   float qrp = sqrtf(q * q + (r - p * p) * (r - p * p) * (r - p * p));
+
+  //   float motorVoltage = cbrtf(q + qrp) + cbrtf(q - qrp) + p;
+  //   float ratio = motorVoltage / supplyVoltage;
+  //   return UINT16_MAX * ratio;
+  // }
+
+  // #endif
+
+  // return iThrust;
+
+
+  const float thrust = (iThrust / UINT16_MAX) * THRUST_MAX;
+
+  float c0 = VMOTOR2THRUST0;
+  float c1 = VMOTOR2THRUST1;
+  float c2 = VMOTOR2THRUST2;
+  float c3 = VMOTOR2THRUST3;
+  float minThrust = THRUST_MIN;
+  #ifdef CONFIG_PLATFORM_CF2
+  if (id == MOTOR_M2 || id == MOTOR_M3)
+  {
+    // M2 and M3 use the thrust upgrade kit fit from the CF2 defaults.
+    c0 = CF2_UPGRADE_VMOTOR2THRUST0;
+    c1 = CF2_UPGRADE_VMOTOR2THRUST1;
+    c2 = CF2_UPGRADE_VMOTOR2THRUST2;
+    c3 = CF2_UPGRADE_VMOTOR2THRUST3;
+    minThrust = CF2_UPGRADE_THRUST_MIN;
+  }
+  #endif
+
+  if (thrust < minThrust)
   {
     return 0.0f;
   }
-  else 
-  {
-    // Motor voltage to thrust is a cubic fit
-    // q, r, p to calculate the inverse of the third order polynomial
-    // For more info see https://math.vanderbilt.edu/schectex/courses/cubic/
-    // q and thus qrp need to be calculated each time while p and r are constant
-    static const float p = -VMOTOR2THRUST2 / (3 * VMOTOR2THRUST3);
-    float q = p * p * p + (VMOTOR2THRUST2 * VMOTOR2THRUST1 - 3 * VMOTOR2THRUST3 * (VMOTOR2THRUST0 - thrust)) / (6 * VMOTOR2THRUST3 * VMOTOR2THRUST3);
-    static const float r = VMOTOR2THRUST1 / (3 * VMOTOR2THRUST3);
-    float qrp = sqrtf(q * q + (r - p * p) * (r - p * p) * (r - p * p));
 
-    float motorVoltage = cbrtf(q + qrp) + cbrtf(q - qrp) + p;
-    float ratio = motorVoltage / supplyVoltage;
-    return UINT16_MAX * ratio;
-  }
+  // Invert the selected cubic to find the motor voltage for the requested force.
+  const float p = -c2 / (3.0f * c3);
+  const float q = p * p * p + (c2 * c1 - 3.0f * c3 * (c0 - thrust)) / (6.0f * c3 * c3);
+  const float r = c1 / (3.0f * c3) - p * p;
+  const float qrp = sqrtf(q * q + r * r * r);
+  const float motorVoltage = cbrtf(q + qrp) + cbrtf(q - qrp) + p;
+  return UINT16_MAX * (motorVoltage / supplyVoltage);
 
   #endif
-
+ 
   return iThrust;
 }
 
