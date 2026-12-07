@@ -18,7 +18,7 @@
 static float    front = 0.0f; // tableMix.front: base f on m1,m4, 0..1. Keep 0 or > DEADZONE (+ room for |v|,|s| later)
 static float    mMax  = 1.0f; // tableMix.mMax: cap on each rear motor with pitch + steering together (0..1).
                               // The pitch-only cap is separate (adrc.uMax), so steering keeps room above it.
-static uint8_t  steerFirst = 0; // tableMix.steerFirst: 0 = pitch first (steering gets the room left over),
+static uint8_t  steerFirst = 1; // tableMix.steerFirst: 0 = pitch first (steering gets the room left over),
                                 // 1 = steering first at the TOP end: if u + |d| > mMax, u is lowered to fit d.
                                 // Less thrust -> less forward push -> slower: a speed limit that acts only when
                                 // steering runs out. The bottom end (deadzone) stays pitch first in both modes.
