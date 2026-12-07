@@ -85,8 +85,16 @@ void controllerPid(control_t *control, const setpoint_t *setpoint,
                                          const state_t *state,
                                          const stabilizerStep_t stabilizerStep)
 {
-  if (sysidTableMode()) { sysidTable(control, setpoint, state, stabilizerStep); return; }
-  if (adrcEnabled()) { adrcTable(control, setpoint, sensors, state, stabilizerStep); return; }
+  // Table modes (sysid, ADRC) bypass the PID entirely, so its integrators and targets go stale.
+  // Reset them on the first PID tick after a table mode ends, so the PID starts from where the drone is now.
+  static bool wasTable = false;
+  if (sysidTableMode()) { wasTable = true; sysidTable(control, setpoint, sensors, state, stabilizerStep); return; }
+  if (adrcEnabled())    { wasTable = true; adrcTable(control, setpoint, sensors, state, stabilizerStep); return; }
+  if (wasTable) {
+    controllerPidReinitialize(state);
+    attitudeDesired.yaw = state->attitude.yaw;
+    wasTable = false;
+  }
   static bool wasLqr = false;
   if (controllerLqrEnabled()) {
     if (!wasLqr) { controllerLqrReset(state); 
