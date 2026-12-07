@@ -81,6 +81,7 @@ LOG_GROUPS = [
         ("controller.cmd_roll", "float"),
         ("controller.cmd_pitch", "float"),
         ("controller.cmd_yaw", "float"),
+        ("controller.unwrappedPitch", "float")
     ]),
     ("Zrange", 10, [
         ("range.zrange", "uint16_t"),
@@ -412,13 +413,14 @@ def main(kill):
         print(f"Connecting to {URI}...")
         with SyncCrazyflie(URI, cf=Crazyflie(rw_cache="./cache")) as scf:
             recorder.start(scf)
+
             # Sets the estimator, Auto select(0), complementary(1), extended kalman(2), **unscented kalman(3)
-            #scf.cf.param.set_value("stabilizer.estimator", 1)
-            #scf.cf.param.set_value("stabilizer.estimator", 2)
-            scf.cf.param.set_value("stabilizer.estimator", 3)
+            estimator_val = 1
+            recorder.mark(f"Estimator: {estimator_val}")
+            scf.cf.param.set_value("stabilizer.estimator", estimator_val)
 
             # Enable flow deck with 1, disable with 0
-            scf.cf.param.set_value("rangeFusion.enable", 1)
+            scf.cf.param.set_value("rangeFusion.enable", 0)
 
             # Enable lqr flight controller with 1, disable with 0
             # scf.cf.param.set_value("lqr.use", "1")
@@ -432,8 +434,9 @@ def main(kill):
             # scf.cf.param.set_value("lqr.trimPitch", "-0.1")
             # scf.cf.param.set_value("lqr.fHover", "0.65")
 
+
             try:
-                # -------------------- Flying to table -----------------------------
+            #     # -------------------- Flying to table -----------------------------
                 # mc = MotionCommander(scf, default_height=1)
                 # kill.arm(scf.cf, mc, recorder)
 
@@ -483,21 +486,30 @@ def main(kill):
                 # kill.sleep(5.0)
 
                 # -------------------- Transition to Rolling -----------------------------
+
                 c = scf.cf.commander
                 c.send_setpoint(0, 0, 0, 0)
                 scf.cf.param.set_value("pdMode.rolling", 0)
                 scf.cf.param.set_value("pdMode.rolling_transition", 0)
                 kill.sleep(0.5)
 
-                # Transition test
-                recorder.mark("Transitioning")
-                scf.cf.param.set_value("pdMode.rolling_transition", 1)
-                while(abs(latest_pitch(recorder)) <= 30):
-                    # Sends setpoint: roll(angle), pitch(angle), yawrate(anglular velocity), thrust(10001-60000)
-                    c.send_setpoint(0, 65, 0, 50000)
-                    kill.sleep(0.01)
-                scf.cf.param.set_value("pdMode.rolling_transition", 0)
+                # # Transition test
+                # recorder.mark("Transitioning")
+                # scf.cf.param.set_value("pdMode.rolling_transition", 1)
+                # while(abs(latest_pitch(recorder)) <= 50):
+                #     # Sends setpoint: roll(angle), pitch(angle), yawrate(anglular velocity), thrust(10001-60000)
+                #     c.send_setpoint(0, 65, 0, 60000)
+                #     kill.sleep(0.01)
+                # scf.cf.param.set_value("pdMode.rolling_transition", 0)
 
+                # -------------------- Transition to Rolling -----------------------------
+
+
+
+                # -------------------- Rolling Control -----------------------------
+
+
+                # converts power distribution to rolling (Pitch and thrust only)
                 # Rolling test
                 recorder.mark("Rolling")
                 scf.cf.param.set_value("pdMode.rolling", 1)
@@ -508,14 +520,6 @@ def main(kill):
                     num += 1
                 scf.cf.param.set_value("pdMode.rolling", 0)
                 recorder.mark("done rolling")
-                # -------------------- Transition to Rolling -----------------------------
-
-                
-                # -------------------- Rolling Control -----------------------------
-                # converts power distribution to rolling (Pitch and thrust only)
-                #scf.cf.set_param(scf, "pdMode.rolling", 1)
-
-                # Switch to rolling controller
 
                 # -------------------- Rolling Control -----------------------------
 

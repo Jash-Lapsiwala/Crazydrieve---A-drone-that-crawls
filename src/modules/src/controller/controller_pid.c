@@ -6,7 +6,6 @@
 #include "position_controller.h"
 #include "controller_pid.h"
 #include "controller_lqr.h"
-#include "sysid.h"
 
 #include "log.h"
 #include "param.h"
@@ -29,6 +28,8 @@ static float r_roll;
 static float r_pitch;
 static float r_yaw;
 static float accelz;
+static float prevPitch = 0.0f;
+static float pitchUnwrapped;
 
 void controllerPidInit(void)
 {
@@ -52,6 +53,7 @@ static void controllerPidReinitialize(const state_t *state)
   attitudeControllerResetAllPID(state->attitude.roll, state->attitude.pitch, state->attitude.yaw);
   attitudeDesired.roll  = state->attitude.roll;
   attitudeDesired.pitch = state->attitude.pitch;
+  prevPitch = state->attitude.pitch;
 }
 
 static float capAngle(float angle) {
@@ -81,7 +83,6 @@ void controllerPid(control_t *control, const setpoint_t *setpoint,
                                          const state_t *state,
                                          const stabilizerStep_t stabilizerStep)
 {
-  if (sysidTableMode()) { sysidTable(control, setpoint, stabilizerStep); return; }
   static bool wasLqr = false;
   if (controllerLqrEnabled()) {
     if (!wasLqr) { controllerLqrReset(state); 
@@ -148,7 +149,20 @@ void controllerPid(control_t *control, const setpoint_t *setpoint,
       attitudeDesired.pitch = setpoint->attitude.pitch;
     }
 
-    attitudeControllerCorrectAttitudePID(state->attitude.roll, state->attitude.pitch, state->attitude.yaw,
+    // pitch from the quaternion, full range (-180..180)
+    const float r20 = 2.0f * (state->attitudeQuaternion.x * state->attitudeQuaternion.z
+                            - state->attitudeQuaternion.w * state->attitudeQuaternion.y);
+    const float r22 = 1.0f - 2.0f * (state->attitudeQuaternion.x * state->attitudeQuaternion.x
+                                   + state->attitudeQuaternion.y * state->attitudeQuaternion.y);
+    const float pitchFull = degrees(atan2f(r20, r22));    // flip the sign if it disagrees with attitude.pitch
+
+    // make it continuous so it doesn't jump from -180 to +180
+    float d = pitchFull - prevPitch;
+    d -= 360.0f * roundf(d / 360.0f);
+    pitchUnwrapped = prevPitch + d;
+    prevPitch = pitchUnwrapped;
+
+    attitudeControllerCorrectAttitudePID(state->attitude.roll, pitchUnwrapped, state->attitude.yaw,
                                 attitudeDesired.roll, attitudeDesired.pitch, attitudeDesired.yaw,
                                 &rateDesired.roll, &rateDesired.pitch, &rateDesired.yaw);
 
@@ -266,4 +280,8 @@ LOG_ADD(LOG_FLOAT, pitchRate, &rateDesired.pitch)
  * @brief Desired yaw rate setpoint
  */
 LOG_ADD(LOG_FLOAT, yawRate,   &rateDesired.yaw)
+/**
+ * @brief unwrapped pitch
+ */
+LOG_ADD(LOG_FLOAT, unwrappedPitch, &pitchUnwrapped)
 LOG_GROUP_STOP(controller)
