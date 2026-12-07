@@ -6,6 +6,8 @@
 #include "position_controller.h"
 #include "controller_pid.h"
 #include "controller_lqr.h"
+#include "sysid.h"
+#include "adrc.h"
 
 #include "log.h"
 #include "param.h"
@@ -83,6 +85,8 @@ void controllerPid(control_t *control, const setpoint_t *setpoint,
                                          const state_t *state,
                                          const stabilizerStep_t stabilizerStep)
 {
+  if (sysidTableMode()) { sysidTable(control, setpoint, state, stabilizerStep); return; }
+  if (adrcEnabled()) { adrcTable(control, setpoint, sensors, state, stabilizerStep); return; }
   static bool wasLqr = false;
   if (controllerLqrEnabled()) {
     if (!wasLqr) { controllerLqrReset(state); 

@@ -8,3 +8,5 @@ obj-y += position_controller_indi.o
 obj-y += position_controller_pid.o
 obj-y += controller_lee.o
 obj-y += controller_lqr.o
+obj-y += sysid.o
+obj-y += adrc.o
