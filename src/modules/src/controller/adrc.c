@@ -41,21 +41,21 @@
 
 // ---------------- params (set from Python) ----------------
 static uint8_t enable  = 0;        // adrc.enable: 1 = ADRC owns the motors (table mode)
-static float   b0      = 0.0f;     // rad/s^2 per unit u, from sysid. MUST be set before enabling
-static float   kp      = 36.0f;    // 1/s^2, angle gain: rad/s^2 of desired accel per rad of error (wc=6 -> 36)
-static float   kd      = 12.0f;    // 1/s, rate gain: rad/s^2 of desired accel per rad/s of rate (wc=6 -> 12)
+static float   b0      = 200f;     // rad/s^2 per unit u, from sysid. MUST be set before enabling
+static float   kp      = 32.0f;    // 1/s^2, angle gain: rad/s^2 of desired accel per rad of error (wc=6 -> 36)
+static float   kd      = 15.0f;    // 1/s, rate gain: rad/s^2 of desired accel per rad/s of rate (wc=6 -> 12)
 static float   wo      = 24.0f;    // rad/s, observer bandwidth (~3-5x the loop's speed, sqrt(kp))
-static float   refDeg  = 75.0f;    // final pitch target, deg (near 85+ the hold force drops below the motor minimum)
-static float   rampDps = 45.0f;    // reference slew, deg/s (0 = step); slow: it can't pull back from overshoot
-static float   uMax    = 1.0f;     // pitch-only cap on u (top pair). Motors with steering: tableMix.mMax
-static float   uMin    = 0.0f;     // floor on u: 0 = off (old behaviour), else just above the deadzone (~0.12).
+static float   refDeg  = 25.0f;    // final pitch target, deg (near 85+ the hold force drops below the motor minimum)
+static float   rampDps = 20.0f;    // reference slew, deg/s (0 = step); slow: it can't pull back from overshoot
+static float   uMax    = 0.85f;     // pitch-only cap on u (top pair). Motors with steering: tableMix.mMax
+static float   uMin    = 0.12f;     // floor on u: 0 = off (old behaviour), else just above the deadzone (~0.12).
                                    // Keep it small: near the self-balance angle (~50 deg) it can push the drone over
 // heading loop (rear-pair steering delta: m2 = u + delta, m3 = u - delta, + = turn left)
-static float   b0Psi   = 0.0f;     // rad/s^2 of heading accel per unit delta (pulse test: ~125-220). 0 = heading loop OFF
+static float   b0Psi   = 200.0f;     // rad/s^2 of heading accel per unit delta (pulse test: ~125-220). 0 = heading loop OFF
 static float   kpPsi   = 0.0f;     // 1/s^2, heading gain (0 = rate damping only). wc^2
 static float   kdPsi   = 20.0f;    // 1/s, heading-rate gain. 2*wc; must beat the spin runaway (~8-12 /s)
 static float   woPsi   = 40.0f;    // rad/s, heading observer bandwidth: well above the runaway and wc
-static float   dMax    = 0.15f;    // cap on |delta| from the loop (= room above the pitch cap; tableMix also limits it)
+static float   dMax    = 0.25f;    // cap on |delta| from the loop (= room above the pitch cap; tableMix also limits it)
 static float   setBand = 5.0f;     // settled if |theta - refDeg| <= setBand  [deg]
 static float   setW    = 10.0f;    //        and |z2| <= setW                [deg/s]
 static float   setTime = 0.2f;     //        for this long without a break   [s]
