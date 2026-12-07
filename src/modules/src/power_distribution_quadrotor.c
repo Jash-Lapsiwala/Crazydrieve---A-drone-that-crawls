@@ -99,20 +99,22 @@ static void powerDistributionLegacyRolling(const control_t *control, motors_thru
   //int16_t r = control->roll / 2.0f;
   int16_t p = control->pitch / 2.0f;
 
+  // float scale = 0.8;
+
   motorThrustUncapped->motors.m1 = control->thrust + p;
-  motorThrustUncapped->motors.m2 = control->thrust - p;
-  motorThrustUncapped->motors.m3 = control->thrust - p;
+  motorThrustUncapped->motors.m2 = (control->thrust - p);
+  motorThrustUncapped->motors.m3 = (control->thrust - p);
   motorThrustUncapped->motors.m4 = control->thrust + p;
 }
 
 static void powerDistributionLegacyRollingTransition(const control_t *control, motors_thrust_uncapped_t* motorThrustUncapped)
 {
   //int16_t r = control->roll / 2.0f;
-  int16_t p = control->pitch / 2.0f;
+  // int16_t p = control->pitch / 2.0f;
 
   motorThrustUncapped->motors.m1 = 0;
-  motorThrustUncapped->motors.m2 = control->thrust - p;
-  motorThrustUncapped->motors.m3 = control->thrust - p;
+  motorThrustUncapped->motors.m2 = 65535;
+  motorThrustUncapped->motors.m3 = 65535;
   motorThrustUncapped->motors.m4 = 0;
 }
 

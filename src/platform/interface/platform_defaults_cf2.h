@@ -139,7 +139,7 @@
 #define PID_VEL_Y_KD 0.0f
 #define PID_VEL_Y_KFF 0.0f
 
-#define PID_VEL_Z_KP 25.0f
+#define PID_VEL_Z_KP 30.0f
 #define PID_VEL_Z_KI 15.0f
 #define PID_VEL_Z_KD 0.0f
 #define PID_VEL_Z_KFF 0.0f
@@ -165,7 +165,7 @@
 #define PID_POS_Y_KD 0.0f
 #define PID_POS_Y_KFF 0.0f
 
-#define PID_POS_Z_KP 2.0f
+#define PID_POS_Z_KP 4.0f
 #define PID_POS_Z_KI 0.5f
 #define PID_POS_Z_KD 0.0f
 #define PID_POS_Z_KFF 0.0f

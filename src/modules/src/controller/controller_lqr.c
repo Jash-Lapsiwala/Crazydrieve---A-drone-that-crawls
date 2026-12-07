@@ -13,7 +13,6 @@
 #include "stabilizer_types.h"
 #include "attitude_controller.h"     // ATTITUDE_RATE
 #include "controller_lqr.h"
-#include "sysid.h"
 
 #include "log.h"
 #include "param.h"
@@ -144,8 +143,6 @@ void controllerLqr(control_t *control, const setpoint_t *setpoint,
       }
       V[i] = -sum;
     }
-
-    sysidAddTorque(V);
 
     // ---- N, N*m -> legacy counts (65535 counts = S newtons per motor) ----
     // Chosen so powerDistributionLegacy() gives each motor the force the LQR wants.
