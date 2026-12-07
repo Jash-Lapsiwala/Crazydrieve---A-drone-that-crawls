@@ -281,7 +281,7 @@ LOG_ADD(LOG_FLOAT, pitchRate, &rateDesired.pitch)
  */
 LOG_ADD(LOG_FLOAT, yawRate,   &rateDesired.yaw)
 /**
- * @brief unwrapped Pitch 
+ * @brief unwrapped pitch
  */
 LOG_ADD(LOG_FLOAT, unwrappedPitch, &pitchUnwrapped)
 LOG_GROUP_STOP(controller)
