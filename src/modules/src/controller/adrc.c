@@ -41,7 +41,7 @@
 
 // ---------------- params (set from Python) ----------------
 static uint8_t enable  = 0;        // adrc.enable: 1 = ADRC owns the motors (table mode)
-static float   b0      = 200f;     // rad/s^2 per unit u, from sysid. MUST be set before enabling
+static float   b0      = 200.0f;     // rad/s^2 per unit u, from sysid. MUST be set before enabling
 static float   kp      = 32.0f;    // 1/s^2, angle gain: rad/s^2 of desired accel per rad of error (wc=6 -> 36)
 static float   kd      = 15.0f;    // 1/s, rate gain: rad/s^2 of desired accel per rad/s of rate (wc=6 -> 12)
 static float   wo      = 24.0f;    // rad/s, observer bandwidth (~3-5x the loop's speed, sqrt(kp))

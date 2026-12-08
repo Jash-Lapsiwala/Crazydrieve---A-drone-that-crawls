@@ -50,6 +50,7 @@
 #include "platform_defaults.h"
 //FreeRTOS includes
 #include "task.h"
+#include "adrc.h"
 
 //Logging includes
 #include "log.h"
@@ -229,7 +230,7 @@ float motorsCompensateBatteryVoltage(uint32_t id, float iThrust, float supplyVol
   float c3 = VMOTOR2THRUST3;
   float minThrust = THRUST_MIN;
   #ifdef CONFIG_PLATFORM_CF2
-  if (id == MOTOR_M2 || id == MOTOR_M3)
+  if ((id == MOTOR_M2 || id == MOTOR_M3) && !adrcEnabled())
   {
     // M2 and M3 use the thrust upgrade kit fit from the CF2 defaults.
     c0 = CF2_UPGRADE_VMOTOR2THRUST0;

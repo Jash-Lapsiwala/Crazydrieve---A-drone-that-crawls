@@ -527,11 +527,15 @@ def main(kill):
                 c.send_setpoint(0, 0, 0, 0)
                 scf.cf.param.set_value("rangeFusion.enable", 0)
                 scf.cf.param.set_value("supervisor.tmblChckEn", 0)
-                kill.sleep(0.5)
+                scf.cf.param.set_value("stabilizer.estimator", 1)   # complementary, same as adrc_run.py
+                kill.sleep(3.0)
 
                 recorder.mark("Rolling")
                 scf.cf.param.set_value("adrc.enable", 1)
+                kill.sleep(0.3) # let the enable land before any thrust
+                c.send_setpoint(0, 0, 0, 0) # unlock
                 while(True):
+                    c.send_setpoint(0, 0, 0, 10000)
                     kill.sleep(0.01)
 
                 # -------------------- Rolling -----------------------------
