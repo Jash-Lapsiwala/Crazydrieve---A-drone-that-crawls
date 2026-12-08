@@ -47,6 +47,8 @@ void pidInit(PidObject* pid, const float desired, const float kp,
   pid->kff           = kff;
   pid->iLimit        = DEFAULT_PID_INTEGRATION_LIMIT;
   pid->outputLimit   = DEFAULT_PID_OUTPUT_LIMIT;
+  pid->saturatedDirection = 0;
+  pid->blockedIntegralDirection = 0;
   pid->dt            = dt;
   pid->enableDFilter = enableDFilter;
   if (pid->enableDFilter)
@@ -56,6 +58,13 @@ void pidInit(PidObject* pid, const float desired, const float kp,
 }
 
 float pidUpdate(PidObject* pid, const float measured, const bool isYawAngle)
+{
+  const float limit = pid->outputLimit == 0.0f ? FLT_MAX : pid->outputLimit;
+  return pidUpdateLimited(pid, measured, isYawAngle, -limit, limit);
+}
+
+float pidUpdateLimited(PidObject* pid, const float measured, const bool isYawAngle,
+                       const float minOutput, const float maxOutput)
 {
   float output = 0.0f;
 
@@ -105,18 +114,25 @@ float pidUpdate(PidObject* pid, const float measured, const bool isYawAngle)
   pid->outD = pid->kd * pid->deriv;
   output += pid->outD;
 
-  pid->integ += pid->error * pid->dt;
+  const float previousIntegral = pid->integ;
+  float nextIntegral = previousIntegral + pid->error * pid->dt;
 
   // Constrain the integral (unless the iLimit is zero)
   if(pid->iLimit != 0)
   {
-    pid->integ = constrain(pid->integ, -pid->iLimit, pid->iLimit);
+    nextIntegral = constrain(nextIntegral, -pid->iLimit, pid->iLimit);
   }
 
+  pid->outFF = pid->kff * pid->desired;
+  const float integralChange = pid->ki * (nextIntegral - previousIntegral);
+  const float requestedOutput = output + pid->ki * nextIntegral + pid->outFF;
+  // Keep integration that helps leave saturation, even when the output is still limited.
+  if (!((integralChange > 0.0f && (requestedOutput > maxOutput || pid->blockedIntegralDirection > 0)) ||
+        (integralChange < 0.0f && (requestedOutput < minOutput || pid->blockedIntegralDirection < 0)))) {
+    pid->integ = nextIntegral;
+  }
   pid->outI = pid->ki * pid->integ;
   output += pid->outI;
-
-  pid->outFF = pid->kff * pid->desired;
   output += pid->outFF;
   
   #if CONFIG_CONTROLLER_PID_FILTER_ALL
@@ -133,11 +149,8 @@ float pidUpdate(PidObject* pid, const float measured, const bool isYawAngle)
     }
   #endif
 
-  // Constrain the total PID output (unless the outputLimit is zero)
-  if(pid->outputLimit != 0)
-  {
-    output = constrain(output, -pid->outputLimit, pid->outputLimit);
-  }
+  pid->saturatedDirection = (output >= maxOutput) - (output <= minOutput);
+  output = constrain(output, minOutput, maxOutput);
 
   pid->prevMeasured = measured;
 
@@ -154,6 +167,8 @@ void pidReset(PidObject* pid, const float actual)
   pid->prevMeasured = actual;
   pid->integ        = 0;
   pid->deriv        = 0;
+  pid->saturatedDirection = 0;
+  pid->blockedIntegralDirection = 0;
 }
 
 void pidSetDesired(PidObject* pid, const float desired)

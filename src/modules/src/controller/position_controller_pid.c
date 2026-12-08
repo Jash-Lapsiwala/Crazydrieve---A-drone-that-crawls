@@ -24,6 +24,7 @@
  * position_estimator_pid.c: PID-based implementation of the position controller
  */
 
+#include <float.h>
 #include <math.h>
 #include "num.h"
 
@@ -60,7 +61,6 @@ struct this_s {
 // Maximum roll/pitch angle permited
 static float rLimit = PID_VEL_ROLL_MAX;
 static float pLimit = PID_VEL_PITCH_MAX;
-static float rpLimitOverhead = 1.10f;
 // Velocity maximums
 static float xVelMax = PID_POS_VEL_X_MAX;
 static float yVelMax = PID_POS_VEL_Y_MAX;
@@ -68,6 +68,12 @@ static float zVelMax = PID_POS_VEL_Z_MAX;
 static float velMaxOverhead = 1.10f;
 
 static const float thrustScale = 1000.0f;
+static bool thrustCapped;
+
+void positionControllerSetThrustCapped(bool capped)
+{
+  thrustCapped = capped;
+}
 
 #define DT (float)(1.0f/POSITION_RATE)
 static bool posFiltEnable = PID_POS_XY_FILT_ENABLE;
@@ -180,11 +186,11 @@ void positionControllerInit()
       this.pidVZ.pid.kff, this.pidVZ.pid.dt, POSITION_RATE, velZFiltCutoff, velZFiltEnable);
 }
 
-static float runPid(float input, struct pidAxis_s *axis, float setpoint, float dt) {
+static float runPid(float input, struct pidAxis_s *axis, float setpoint, float minOutput, float maxOutput) {
   axis->setpoint = setpoint;
 
   pidSetDesired(&axis->pid, axis->setpoint);
-  return pidUpdate(&axis->pid, input, false);
+  return pidUpdateLimited(&axis->pid, input, false, minOutput, maxOutput);
 }
 
 
@@ -193,11 +199,16 @@ float state_body_x, state_body_y, state_body_vx, state_body_vy;
 void positionController(float* thrust, attitude_t *attitude, const setpoint_t *setpoint,
                                                              const state_t *state)
 {
-  this.pidX.pid.outputLimit = xVelMax * velMaxOverhead;
-  this.pidY.pid.outputLimit = yVelMax * velMaxOverhead;
+  const float xVelocityLimit = xVelMax == 0.0f ? FLT_MAX : xVelMax * velMaxOverhead;
+  const float yVelocityLimit = yVelMax == 0.0f ? FLT_MAX : yVelMax * velMaxOverhead;
   // The ROS landing detector will prematurely trip if
   // this value is below 0.5
-  this.pidZ.pid.outputLimit = fmaxf(zVelMax, 0.5f)  * velMaxOverhead;
+  const float zVelocityLimit = fmaxf(zVelMax, 0.5f) * velMaxOverhead;
+
+  // Propagate the inner velocity-loop limits to the outer position loops.
+  this.pidX.pid.blockedIntegralDirection = this.pidVX.pid.saturatedDirection;
+  this.pidY.pid.blockedIntegralDirection = this.pidVY.pid.saturatedDirection;
+  this.pidZ.pid.blockedIntegralDirection = thrustCapped ? 1 : this.pidVZ.pid.saturatedDirection;
 
   float cosyaw = cosf(state->attitude.yaw * (float)M_PI / 180.0f);
   float sinyaw = sinf(state->attitude.yaw * (float)M_PI / 180.0f);
@@ -217,17 +228,18 @@ void positionController(float* thrust, attitude_t *attitude, const setpoint_t *s
   setpoint_velocity.y = setpoint->velocity.y;
   setpoint_velocity.z = setpoint->velocity.z;
   if (setpoint->mode.x == modeAbs) {
-    setpoint_velocity.x = runPid(state_body_x, &this.pidX, setp_body_x, DT);
+    setpoint_velocity.x = runPid(state_body_x, &this.pidX, setp_body_x, -xVelocityLimit, xVelocityLimit);
   } else if (!setpoint->velocity_body) {
     setpoint_velocity.x = globalvx * cosyaw + globalvy * sinyaw;
   }
   if (setpoint->mode.y == modeAbs) {
-    setpoint_velocity.y = runPid(state_body_y, &this.pidY, setp_body_y, DT);
+    setpoint_velocity.y = runPid(state_body_y, &this.pidY, setp_body_y, -yVelocityLimit, yVelocityLimit);
   } else if (!setpoint->velocity_body) {
     setpoint_velocity.y = globalvy * cosyaw - globalvx * sinyaw;
   }
   if (setpoint->mode.z == modeAbs) {
-    setpoint_velocity.z = runPid(state->position.z, &this.pidZ, setpoint->position.z, DT);
+    setpoint_velocity.z = runPid(state->position.z, &this.pidZ, setpoint->position.z,
+                                 -zVelocityLimit, zVelocityLimit);
   }
 
   velocityController(thrust, attitude, &setpoint_velocity, state);
@@ -236,11 +248,13 @@ void positionController(float* thrust, attitude_t *attitude, const setpoint_t *s
 void velocityController(float* thrust, attitude_t *attitude, const Axis3f* setpoint_velocity,
                                                              const state_t *state)
 {
-  this.pidVX.pid.outputLimit = pLimit * rpLimitOverhead;
-  this.pidVY.pid.outputLimit = rLimit * rpLimitOverhead;
-  // Set the output limit to the maximum thrust range
-  this.pidVZ.pid.outputLimit = (UINT16_MAX / 2 / thrustScale);
-  //this.pidVZ.pid.outputLimit = (this.thrustBase - this.thrustMin) / thrustScale;
+  // Express the final collective bounds in the vertical PID's units.
+  const float verticalPidLimit = UINT16_MAX / 2 / thrustScale;
+  const float minCollective = ((float)this.thrustMin - this.thrustBase) / thrustScale;
+  const float maxCollective = ((float)UINT16_MAX - this.thrustBase) / thrustScale;
+  const float minVertical = constrain(-verticalPidLimit, minCollective, maxCollective);
+  const float maxVertical = constrain(verticalPidLimit, minCollective, maxCollective);
+  this.pidVZ.pid.blockedIntegralDirection = thrustCapped ? 1 : 0;
 
   float cosyaw = cosf(state->attitude.yaw * (float)M_PI / 180.0f);
   float sinyaw = sinf(state->attitude.yaw * (float)M_PI / 180.0f);
@@ -248,14 +262,11 @@ void velocityController(float* thrust, attitude_t *attitude, const Axis3f* setpo
   state_body_vy = -state->velocity.x * sinyaw + state->velocity.y * cosyaw;
 
   // Roll and Pitch
-  attitude->pitch = -runPid(state_body_vx, &this.pidVX, setpoint_velocity->x, DT);
-  attitude->roll = -runPid(state_body_vy, &this.pidVY, setpoint_velocity->y, DT);
-
-  attitude->roll  = constrain(attitude->roll,  -rLimit, rLimit);
-  attitude->pitch = constrain(attitude->pitch, -pLimit, pLimit);
+  attitude->pitch = -runPid(state_body_vx, &this.pidVX, setpoint_velocity->x, -pLimit, pLimit);
+  attitude->roll = -runPid(state_body_vy, &this.pidVY, setpoint_velocity->y, -rLimit, rLimit);
 
   // Thrust
-  float thrustRaw = runPid(state->velocity.z, &this.pidVZ, setpoint_velocity->z, DT);
+  float thrustRaw = runPid(state->velocity.z, &this.pidVZ, setpoint_velocity->z, minVertical, maxVertical);
   // Scale the thrust and add feed forward term
   *thrust = thrustRaw*thrustScale + this.thrustBase;
   // Check for minimum thrust

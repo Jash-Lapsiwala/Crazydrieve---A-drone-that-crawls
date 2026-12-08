@@ -51,6 +51,8 @@ typedef struct
   float outFF;        //< feedforward output (debugging)
   float iLimit;       //< integral limit, absolute value. '0' means no limit.
   float outputLimit;  //< total PID output limit, absolute value. '0' means no limit.
+  int saturatedDirection;     //< last output limit hit: -1 lower, 0 neither, +1 upper
+  int blockedIntegralDirection; //< downstream limit: -1 blocks decreases, +1 blocks increases
   float dt;           //< delta-time dt
   lpf2pData dFilter;  //< filter for D term
   bool enableDFilter; //< filter for D term enable flag
@@ -100,6 +102,10 @@ void pidReset(PidObject* pid, float initial);
  * @return PID algorithm output
  */
 float pidUpdate(PidObject* pid, const float measured, const bool isYawAngle);
+
+// Update with explicit output bounds, including asymmetric bounds.
+float pidUpdateLimited(PidObject* pid, float measured, bool isYawAngle,
+                       float minOutput, float maxOutput);
 
 /**
  * Set a new set point for the PID to track.

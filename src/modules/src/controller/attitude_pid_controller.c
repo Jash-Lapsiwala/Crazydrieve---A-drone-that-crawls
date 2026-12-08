@@ -118,6 +118,10 @@ void attitudeControllerInit(const float updateDt)
   pidSetIntegralLimit(&pidRollRate,  PID_ROLL_RATE_INTEGRATION_LIMIT);
   pidSetIntegralLimit(&pidPitchRate, PID_PITCH_RATE_INTEGRATION_LIMIT);
   pidSetIntegralLimit(&pidYawRate,   PID_YAW_RATE_INTEGRATION_LIMIT);
+  // Match the actuator command range used by saturateSignedInt16().
+  pidRollRate.outputLimit = INT16_MAX;
+  pidPitchRate.outputLimit = INT16_MAX;
+  pidYawRate.outputLimit = INT16_MAX;
 
   pidInit(&pidRoll,  0, pidRoll.kp,  pidRoll.ki,  pidRoll.kd,  pidRoll.kff,  updateDt,
       ATTITUDE_RATE, attFiltCutoff, attFiltEnable);
@@ -158,6 +162,11 @@ void attitudeControllerCorrectAttitudePID(
        float eulerRollDesired, float eulerPitchDesired, float eulerYawDesired,
        float* rollRateDesired, float* pitchRateDesired, float* yawRateDesired)
 {
+  // Use the last rate update to keep the upstream attitude integrators from
+  // demanding more rate in a direction the inner loop could not deliver.
+  pidRoll.blockedIntegralDirection = pidRollRate.saturatedDirection;
+  pidPitch.blockedIntegralDirection = pidPitchRate.saturatedDirection;
+  pidYaw.blockedIntegralDirection = pidYawRate.saturatedDirection;
   pidSetDesired(&pidRoll, eulerRollDesired);
   *rollRateDesired = pidUpdate(&pidRoll, eulerRollActual, false);
 

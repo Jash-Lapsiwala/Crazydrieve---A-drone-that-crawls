@@ -45,6 +45,7 @@
 #include "crtp_commander_high_level.h"
 #include "crtp_localization_service.h"
 #include "controller.h"
+#include "position_controller.h"
 #include "power_distribution.h"
 #include "collision_avoidance.h"
 #include "update_height_local_min.h"
@@ -257,6 +258,8 @@ static void controlMotors(const control_t* control) {
   powerDistribution(control, &motorThrustUncapped);
   batteryCompensation(&motorThrustUncapped, &motorThrustBatCompUncapped);
   const bool isCapped = powerDistributionCap(&motorThrustBatCompUncapped, &motorPwm);
+  // PWM capping reduces collective. Use it on the next vertical PID update.
+  positionControllerSetThrustCapped(isCapped);
   logCapWarning(isCapped);
   setMotorRatios(&motorPwm);
 }
@@ -367,6 +370,7 @@ static void stabilizerTask(void* param)
         motorsBurstDshot();
 #endif
       } else {
+        positionControllerSetThrustCapped(false);
         motorsStop();
       }
 
