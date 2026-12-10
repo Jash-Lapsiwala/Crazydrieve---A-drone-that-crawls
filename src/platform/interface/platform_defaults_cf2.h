@@ -77,7 +77,7 @@
         #define VMOTOR2THRUST3  0.006776789303971145f
         #define THRUST_MIN      0.012817578393224994f  // N (per motor)
         #if defined(CONFIG_CRAZYFLIE_MIXED_MOTORS)
-            #define THRUST_MAX 0.125f
+            #define THRUST_MAX 0.13f
         #else
             #define THRUST_MAX 0.12f
         #endif
