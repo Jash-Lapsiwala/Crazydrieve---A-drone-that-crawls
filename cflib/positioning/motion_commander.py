@@ -50,7 +50,7 @@ from cflib.crazyflie.syncCrazyflie import SyncCrazyflie
 
 class MotionCommander:
     """The motion commander"""
-    VELOCITY = 0.10
+    VELOCITY = 0.25
     RATE = 360.0 / 5
 
     def __init__(self, crazyflie, default_height=0.3):
@@ -449,7 +449,7 @@ class MotionCommander:
         self._cf.param.set_value('kalman.resetEstimation', '1')
         time.sleep(0.1)
         self._cf.param.set_value('kalman.resetEstimation', '0')
-        time.sleep(2)
+        time.sleep(0.5)
 
 
 class _SetPointThread(Thread):

@@ -479,7 +479,7 @@ def main(kill):
             recorder.start(scf)
 
             # Sets the estimator, Auto select(0), complementary(1), extended kalman(2), **unscented kalman(3)
-            estimator_val = 3
+            estimator_val = 2
             recorder.mark(f"Estimator: {estimator_val}")
             scf.cf.param.set_value("stabilizer.estimator", estimator_val)
 
@@ -493,11 +493,11 @@ def main(kill):
             scf.cf.param.set_value("supervisor.tmblChckEn", 1)
 
             # sets the limit of how far the drone is allowed to pitch
-            scf.cf.param.set_value("posCtlPid.pLimit", 15.0)
+            scf.cf.param.set_value("posCtlPid.pLimit", 17.0)
 
             try:
             # #     # -------------------- Flying to table -----------------------------
-                mc = MotionCommander(scf, default_height=0.5)
+                mc = MotionCommander(scf, default_height=1.2)
                 kill.arm(scf.cf, mc, recorder)
 
                 recorder.mark("takeoff")
@@ -506,10 +506,10 @@ def main(kill):
                     recorder.mark("hovering")
 
                     try:
-                        kill.sleep(5.0)
-                        while(True):
-                            kill.sleep(0.01)
-                        recorder.mark("Battery Too Low")  
+                        # kill.sleep(5.0)
+                        # while(True):
+                        #     kill.sleep(0.01)
+                        # recorder.mark("Battery Too Low")  
 
                         kill.sleep(0.01) 
 
@@ -571,6 +571,7 @@ def main(kill):
                 scf.cf.param.set_value("stabilizer.estimator", 1)
                 scf.cf.param.set_value("rangeFusion.enable", 0)
                 scf.cf.param.set_value("supervisor.tmblChckEn", 0)
+                scf.cf.param.set_value("posCtlPid.pLimit", 60.0)
                 kill.sleep(0.5)
 
                 recorder.mark("Rolling")
