@@ -1,4 +1,4 @@
-# Crazydrieve---A-drone-that-rolls-and-rocks
+# Crazydrieve: A drone that rolls and rocks
 
 ```
  (\__/)  .~    ~. ))
